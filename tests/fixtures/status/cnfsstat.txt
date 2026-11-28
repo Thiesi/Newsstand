@@ -1,0 +1,14 @@
+Class TEXT for groups matching "*"
+ Buffer T1, size:  5.00 GBytes, position:  1.07 GBytes  0.21 cycles
+  Newest: 2026-11-28 16:59:55,    0 days,  0:01:47 ago
+  Oldest: 2026-10-15 22:51:18,   43 days, 19:10:24 ago
+ Buffer T2, size:  5.00 GBytes, position:   176 kBytes  0.00 cycles
+  Created: 2026-10-15 22:49:50,   43 days, 19:11:52 ago
+  No oldest article
+ Buffer T3, size:  5.00 GBytes, position:   176 kBytes  0.00 cycles
+  Created: 2026-10-15 22:49:50,   43 days, 19:11:52 ago
+  No oldest article
+ Buffer T4, size:  5.00 GBytes, position:   176 kBytes  0.00 cycles
+  Created: 2026-10-15 22:49:50,   43 days, 19:11:52 ago
+  No oldest article
+

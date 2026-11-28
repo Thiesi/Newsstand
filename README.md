@@ -98,6 +98,42 @@ the configured server: it is rationed to about 10 connections a minute.
 - **Web protections:** a strict Content-Security-Policy with no JavaScript, CSRF tokens plus an Origin
   check on every form, and `__Host-` cookies. Logged-in pages are never publicly cacheable.
 
+## Status page
+
+`status/` is a separate, static page: the public status and peering page of the news server
+(feeds, traffic, spool, spam filter, filter log, peering policy and INN examples). For now it is the
+whole of News.NetWorkXXIII.de. The vhost's DocumentRoot points at `status/`, and the reader is offline
+until its account system has been reworked. After that, the reader joins this page.
+
+- **Files:** `index.html`, `status.css` and `status.js`. Header, tokens and fonts come from
+  `https://NetWorkXXIII.de/site.css`, as on the reader pages. No build step and no dependencies.
+  The page uses no inline scripts or style attributes, so a reader-style Content-Security-Policy only
+  needs `script-src 'self'` added.
+- **Data:** the page fetches four JSON files from `/status/data/` and links INN's raw reports from the
+  same place. On the server that path is an Apache `Alias` to a directory outside the docroot, written
+  every 10 minutes by an exporter on the news server (it lives in the Roanoke repo, not here).
+
+  | File | Contents |
+  |---|---|
+  | `usenet.json` | server, incoming and outgoing feeds per peer, Cleanfeed counters, spool buffers |
+  | `peers24h.json` | articles per hour and peer over the last 24 hours (incoming accepted, outgoing accepted, `outgoing_offered`) |
+  | `daily.json` | the same per day, last 30 days |
+  | `filter.json` | articles innd rejected over a rolling window (time, reason, peer, Message-ID) |
+  | `inn_status.txt`, `innfeed.status.txt`, `cnfsstat.txt`, `cleanfeed.txt` | INN's own reports, linked for readers without JavaScript |
+
+  Times are ISO 8601 UTC, sizes are integer bytes, and every counter block carries `period_s`, the
+  seconds since its counters were reset. `tests/fixtures/status/` holds a real export, except for
+  `filter.json`, which uses example Message-IDs. Missing fields show as "–", and a missing optional
+  file only blanks its own block.
+- **Without JavaScript**, the live blocks stay hidden and the page links the raw files. The contact
+  address is not in the HTML: the page shows "news at networkxxiii.de", and `status.js` builds the
+  `mailto:` link.
+- **Peer colours** come from a fixed order (by `since`, then name), so a peer keeps its colour in every
+  table and chart. The eight series colours in `status.css` were checked for colour-vision deficiencies
+  against the panel colour. A ninth peer would be drawn grey.
+- **Development:** `php -S 127.0.0.1:8081 bin/status-dev.php` serves `status/` and the fixtures. Set
+  `STATUS_DATA=/path/to/export` to use other data.
+
 ## Licence
 
 BSD 2-Clause, see [LICENSE](LICENSE).

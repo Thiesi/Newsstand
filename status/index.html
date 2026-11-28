@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en" data-skin="raza">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>News.NetWorkXXIII.de · Usenet status and peering · NETWORK XXIII</title>
+<meta name="description" content="Live status of NETWORK XXIII's Usenet server news.networkxxiii.de (INN 2.7.3, text only): feeds, traffic, spool and spam filter, plus our peering policy and INN configuration examples.">
+<meta name="theme-color" content="#cd2127">
+<link rel="icon" href="https://NetWorkXXIII.de/networkxxiii-23.svg" type="image/svg+xml">
+<link rel="stylesheet" href="https://NetWorkXXIII.de/site.css">
+<link rel="stylesheet" href="/status.css">
+<script src="/status.js" defer></script>
+</head>
+<body data-src="/status/data/">
+<a class="skip-content" href="#main">Skip to content</a>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="https://NetWorkXXIII.de/" aria-label="NETWORK XXIII home">
+      <img src="https://NetWorkXXIII.de/networkxxiii-landscape.svg" alt="NETWORK XXIII" width="150" height="48">
+    </a>
+    <nav class="main news-nav" aria-label="Sections">
+      <a href="#status">Status</a>
+      <a href="#peering">Peering</a>
+      <a href="#contact">Contact</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+
+<section class="wrap page-head" aria-labelledby="title">
+  <p class="eyebrow">Channel 4 · Red sector · Usenet</p>
+  <h1 id="title">News.NetWorkXXIII.de</h1>
+  <p class="lead">NETWORK XXIII's Usenet server: INN 2.7.3 with Cleanfeed on Roanoke, about 47,000 text groups, no binaries. This page shows how it is doing and how to peer with it.</p>
+  <p class="small muted">Readers: point a newsreader at <span class="mono">News.NetWorkXXIII.de</span>, port 563 with TLS. The web reader is back in the shipyard for now.</p>
+</section>
+
+<section class="wrap" id="status" aria-labelledby="status-title">
+  <div class="section-head">
+    <h2 class="section-title" id="status-title">Status</h2>
+    <p class="small muted" id="as-of" data-live hidden aria-live="polite"></p>
+  </div>
+
+  <noscript><p class="notice">The live tables and charts need JavaScript. The raw files they are built from are listed under <a href="#raw">Raw data</a>, refreshed every 10 minutes.</p></noscript>
+  <p class="notice" id="load-error" hidden role="alert"></p>
+
+  <div class="stats" data-live hidden>
+    <div class="stat"><span class="stat-label">Server</span><span class="stat-value" id="s-state">–</span><span class="stat-note small muted" id="s-state-note"></span></div>
+    <div class="stat"><span class="stat-label">innd running for</span><span class="stat-value num" id="s-uptime">–</span><span class="stat-note small muted" id="s-started"></span></div>
+    <div class="stat"><span class="stat-label">Groups</span><span class="stat-value num" id="s-groups">–</span><span class="stat-note small muted">text only</span></div>
+    <div class="stat"><span class="stat-label">Peers</span><span class="stat-value num" id="s-peers">–</span><span class="stat-note small muted" id="s-peers-note"></span></div>
+    <div class="stat"><span class="stat-label">Retention</span><span class="stat-value num" id="s-retention">–</span><span class="stat-note small muted">age of the oldest article</span></div>
+  </div>
+
+  <div class="block" data-live hidden>
+    <h3 class="block-title">Incoming feeds</h3>
+    <p class="small muted" id="in-note"></p>
+    <div class="table-scroll" tabindex="0" role="region" aria-labelledby="in-caption">
+      <table class="data">
+        <caption id="in-caption" class="visually-hidden">Articles offered to us by each peer</caption>
+        <thead><tr><th scope="col">Peer</th><th scope="col" class="n">Offered</th><th scope="col" class="n">Accepted</th><th scope="col" class="n">Refused</th><th scope="col" class="n">Rejected</th><th scope="col" class="n">Accepted&nbsp;%</th><th scope="col" class="n">Volume</th><th scope="col" class="n">Connections</th></tr></thead>
+        <tbody id="in-rows"></tbody>
+        <tfoot id="in-total"></tfoot>
+      </table>
+    </div>
+    <p class="small muted">Refused: we already had the article (or another peer was sending it at that moment). Rejected: the article broke a rule or the spam filter.</p>
+  </div>
+
+  <div class="block" data-live hidden>
+    <h3 class="block-title">Outgoing feeds</h3>
+    <p class="small muted" id="out-note"></p>
+    <div class="table-scroll" tabindex="0" role="region" aria-labelledby="out-caption">
+      <table class="data">
+        <caption id="out-caption" class="visually-hidden">Articles we offered to each peer</caption>
+        <thead><tr><th scope="col">Peer</th><th scope="col" class="n">Offered</th><th scope="col" class="n">Accepted</th><th scope="col" class="n">Refused</th><th scope="col" class="n">Rejected</th><th scope="col" class="n">Deferred</th><th scope="col" class="n">Queue</th><th scope="col">Link</th></tr></thead>
+        <tbody id="out-rows"></tbody>
+      </table>
+    </div>
+    <p class="small muted">Little is posted here, so most of what we offer a peer has already reached it by another path. A refusal is the normal answer; deferred articles are offered again later.</p>
+  </div>
+
+  <div class="block" data-live hidden>
+    <h3 class="block-title">Traffic, last 24 hours</h3>
+    <div class="charts">
+      <figure class="chart" id="chart-in24" data-title="Articles received per hour"></figure>
+      <figure class="chart" id="chart-out24" data-title="Articles offered to peers per hour"></figure>
+    </div>
+  </div>
+
+  <div class="block" data-live hidden>
+    <h3 class="block-title">Traffic, last 30 days</h3>
+    <figure class="chart" id="chart-daily" data-title="Articles received per day"></figure>
+  </div>
+
+  <div class="two-up">
+    <div class="block" data-live hidden>
+      <h3 class="block-title">Spool</h3>
+      <p class="small muted" id="spool-note"></p>
+      <ul class="buffers" id="buffers"></ul>
+      <p class="small muted">Four 5 GB cyclic buffers fill one after the other. When the last is full, the first is overwritten, oldest articles first.</p>
+    </div>
+    <div class="block" data-live hidden>
+      <h3 class="block-title">Spam filter</h3>
+      <p class="small muted" id="filter-note"></p>
+      <dl class="counters" id="filter-counters"></dl>
+    </div>
+  </div>
+
+  <div class="block" data-live hidden>
+    <h3 class="block-title">Filter log</h3>
+    <p class="small muted" id="filterlog-note"></p>
+    <div class="table-scroll" tabindex="0" role="region" aria-labelledby="fl-caption" id="filterlog-table">
+      <table class="data">
+        <caption id="fl-caption" class="visually-hidden">Articles rejected by the filter</caption>
+        <thead><tr><th scope="col">Time (UTC)</th><th scope="col">Reason</th><th scope="col">From peer</th><th scope="col">Message-ID</th></tr></thead>
+        <tbody id="filterlog-rows"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="block" id="raw">
+    <h3 class="block-title">Raw data</h3>
+    <p class="small muted">Refreshed every 10 minutes. The text files are INN's own reports; the JSON files feed this page.</p>
+    <ul class="raw-list">
+      <li><a href="/status/data/inn_status.txt">inn_status.txt</a> <span class="muted small">innd: incoming feeds</span></li>
+      <li><a href="/status/data/innfeed.status.txt">innfeed.status.txt</a> <span class="muted small">innfeed: outgoing feeds</span></li>
+      <li><a href="/status/data/cnfsstat.txt">cnfsstat.txt</a> <span class="muted small">spool buffers</span></li>
+      <li><a href="/status/data/cleanfeed.txt">cleanfeed.txt</a> <span class="muted small">spam filter counters</span></li>
+      <li><a href="/status/data/usenet.json">usenet.json</a> <span class="muted small">everything above, parsed</span></li>
+      <li><a href="/status/data/peers24h.json">peers24h.json</a> · <a href="/status/data/daily.json">daily.json</a> <span class="muted small">articles per hour and per day</span></li>
+      <li><a href="/status/data/filter.json">filter.json</a> <span class="muted small">filter log</span></li>
+    </ul>
+  </div>
+</section>
+
+<section class="wrap" id="peering" aria-labelledby="peering-title">
+  <h2 class="section-title" id="peering-title">Peering</h2>
+  <p class="lead">We exchange text feeds with other servers. Peering is free and set up by hand: send us a mail with the details below.</p>
+
+  <div class="two-up">
+    <div class="block">
+      <h3 class="block-title">What we offer</h3>
+      <ul class="facts">
+        <li>A text feed of all hierarchies we carry, no binaries</li>
+        <li>Streaming NNTP on port 119 from <span class="mono">Roanoke.NetWorkXXIII.de</span> (91.134.122.80), IPv4 only; forward and reverse DNS match</li>
+        <li>Path identity <span class="mono">news.networkxxiii.de</span></li>
+        <li>We send articles below 262,144 bytes, or within your limit</li>
+        <li>Spam filtering with Cleanfeed; control messages checked with pgpverify against ISC's PGPKEYS</li>
+        <li>Hosted at OVH in France (AS16276)</li>
+      </ul>
+    </div>
+    <div class="block">
+      <h3 class="block-title">What we take</h3>
+      <ul class="facts">
+        <li>All text hierarchies; please do not send binaries</li>
+        <li>Articles up to 1,000,000 bytes</li>
+        <li>Streaming preferred</li>
+      </ul>
+      <h3 class="block-title">Please tell us</h3>
+      <ul class="facts">
+        <li>Your Path identity</li>
+        <li>The hosts your feed connects from</li>
+        <li>Where we should send ours (host and port)</li>
+        <li>Your size limit, if it is below 262,144 bytes</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="block">
+    <h3 class="block-title">INN configuration for your side</h3>
+    <p class="small muted">Examples for INN, with our site named <span class="mono">networkxxiii</span>. Adjust the name and the patterns to your setup.</p>
+    <div class="snippets">
+      <figure class="snippet">
+        <figcaption><span class="mono">incoming.conf</span></figcaption>
+        <pre><code>peer networkxxiii {
+    hostname: "Roanoke.NetWorkXXIII.de"
+}</code></pre>
+      </figure>
+      <figure class="snippet">
+        <figcaption><span class="mono">innfeed.conf</span></figcaption>
+        <pre><code>peer networkxxiii {
+    ip-name: Roanoke.NetWorkXXIII.de
+    port-number: 119
+}</code></pre>
+      </figure>
+      <figure class="snippet">
+        <figcaption><span class="mono">newsfeeds</span></figcaption>
+        <pre><code>networkxxiii/news.networkxxiii.de\
+    :*,@*.bina*,@*.bain*,@*.dateien*,@*.pictures*,!junk,!local*\
+    :Ap,Tm,&lt;1000000:innfeed!</code></pre>
+      </figure>
+    </div>
+  </div>
+
+  <div class="two-up">
+    <div class="block">
+      <h3 class="block-title">Current peers</h3>
+      <ul class="peer-list">
+        <li><a href="https://www.eternal-september.org/">Eternal September</a> <span class="muted small">since 2026-10-16</span></li>
+        <li>weretis.net <span class="muted small">since 2026-11-28</span></li>
+      </ul>
+    </div>
+    <div class="block">
+      <h3 class="block-title">TOP1000</h3>
+      <p>We send daily inpaths reports to TOP1000. See the <a href="https://top1000.anthologeek.net/participants.current.txt">participants list</a>.</p>
+    </div>
+  </div>
+</section>
+
+<section class="wrap" id="contact" aria-labelledby="contact-title">
+  <h2 class="section-title" id="contact-title">Contact</h2>
+  <p>Peering requests and problems with the server go to <span class="contact" data-contact-user="news" data-contact-host="networkxxiii.de" data-contact-subject="Peering request">news at networkxxiii.de</span>. A human reads it, usually within a day or two.</p>
+</section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <div class="fine">
+      <span>Part of <a href="https://NetWorkXXIII.de/">NETWORK XXIII</a> · Channel 4 · Red sector</span>
+      <span><a href="https://NetWorkXXIII.de/impressum/">Impressum</a> · <a href="https://NetWorkXXIII.de/datenschutz/">Datenschutz</a></span>
+    </div>
+  </div>
+</footer>
+</body>
+</html>

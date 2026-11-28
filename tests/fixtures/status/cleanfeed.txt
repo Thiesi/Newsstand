@@ -1,0 +1,16 @@
+Filter started: Wed Nov 25 19:29:56 2026
+Report generated: Sat Nov 28 16:58:58 2026
+Uptime: 250142 seconds
+
+Accepted: 10119
+Rejected: 5
+Refused: 0
+MD5 entries: 71
+PHL entries: 133
+PHN entries: 129
+PHR entries: 0
+FSL entries: 163
+MID history: 0
+
+
+Supersedes entries: 0

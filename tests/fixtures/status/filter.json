@@ -1,0 +1,38 @@
+{
+ "generated": "2026-11-28T16:01:42Z",
+ "window_days": 4,
+ "entries": [
+  {
+   "time": "2026-11-26T07:58:10Z",
+   "message_id": "<fixture-1@example.invalid>",
+   "peer": "feeder.eternal-september.org",
+   "reason": "HTML Multipart"
+  },
+  {
+   "time": "2026-11-26T19:31:44Z",
+   "message_id": "<fixture-2@example.invalid>",
+   "peer": "feeder.eternal-september.org",
+   "reason": "HTML Multipart"
+  },
+  {
+   "time": "2026-11-27T13:05:19Z",
+   "message_id": "<fixture-3@example.invalid>",
+   "peer": "feeder.eternal-september.org",
+   "reason": "HTML Multipart"
+  },
+  {
+   "time": "2026-11-27T22:40:51Z",
+   "message_id": "<fixture-4@example.invalid>",
+   "peer": "feeder.eternal-september.org",
+   "reason": "HTML Multipart"
+  },
+  {
+   "time": "2026-11-28T09:14:02Z",
+   "message_id": "<fixture-5@example.invalid>",
+   "peer": "feeder.eternal-september.org",
+   "reason": "HTML Multipart"
+  }
+ ],
+ "since": "2026-11-25T03:18:20Z",
+ "note": "example Message-IDs; the shape matches the exporter"
+}
