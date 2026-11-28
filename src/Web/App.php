@@ -186,7 +186,9 @@ final class App
     {
         $req = $this->request;
         $next = $req->field('next') !== '' ? $req->field('next') : $next;
-        $user = trim($req->field('user'));
+        // Account names are lower-case (PostfixAdmin), and the address becomes the post's From, which INN
+        // checks against the account: "Name@Example.de" must not turn into a From that INN rejects.
+        $user = mb_strtolower(trim($req->field('user')));
         $password = $req->field('password');
         $cookie = $req->cookie($this->loginCookieName());
         $token = $req->field('token');

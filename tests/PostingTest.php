@@ -439,3 +439,12 @@ test('every reader page links the legal notice and the privacy notice', function
     ok(str_contains($body, '<a href="https://NetWorkXXIII.de/imprint/">Legal notice</a>'), 'legal notice');
     ok(str_contains($body, '<a href="https://NetWorkXXIII.de/privacy/#dienst-usenet">Privacy</a>'), 'privacy');
 });
+
+test('login: the address is lower-cased, so the From matches the account', function () {
+    $w = new PostingWorld();
+    eq(303, $w->login('Me@Example.COM')->status);
+    ok(in_array('AUTHINFO USER me@example.com', end($w->transports)->sent, true), 'INN gets the lower-case name');
+    $fields = ['csrf' => $w->csrf(), 'group' => 'de.test', 'reply' => '', 'newsgroups' => 'de.test', 'followup_to' => '', 'subject' => 'Test', 'body' => 'Body', 'name' => 'Me'];
+    eq(200, $w->post('/post', $fields)->status);
+    ok(in_array('From: Me <me@example.com>', end($w->transports)->posted, true), 'From');
+});
