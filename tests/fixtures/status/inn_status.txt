@@ -1,0 +1,57 @@
+INN 2.7.3
+pid 2093 started Wed Nov 25 19:29:56 2026
+
+Updated: Sat Nov 28 16:53:17 2026
+(peers: 2, active-cxns: 3, sleeping-cxns: 0)
+
+Mode: running
+
+Configuration file: /usr/pkg/etc/inn/inn.conf
+
+Global configuration parameters:
+              Largest Article: 1000000 bytes
+     Max Incoming connections: 50
+      Max Outgoing file feeds: 242
+                       Cutoff: 10 days
+               Timeout period: 300 seconds
+               Remember Trash: Yes
+               Perl filtering: enabled
+
+global (process)
+         seconds: 9541
+         offered: 1602     
+        accepted: 733             %accepted: 45.8%
+         refused: 853              %refused: 53.2%
+        rejected: 16              %rejected: 1.0%
+      duplicated: 16            %duplicated: 1.0%
+           bytes: 2.9Mb  
+ duplicated size: 60.9kb   %duplicated size: 2.2%
+   rejected size: 60.9kb     %rejected size: 2.2%
+
+feeder.eternal-september.org
+ ip address: 46.62.242.176
+    seconds: 9541           duplicates: 16    max allowed cxns: 8
+    offered: 592         uw newsgroups: 0          active cxns: 1
+   accepted: 321      uw distributions: 0        sleeping cxns: 0
+    refused: 255            unapproved: 0       want streaming: Yes
+   rejected: 16               filtered: 0         is streaming: Yes
+       size: 1.4Mb           bad sites: 0       duplicate size: 60.9kb
+reject size: 60.9kb  
+  Protocol:
+      Ihave: 0      SendIt[335]: 0         Got[435]: 0      Deferred[436]: 0
+      Check: 521    SendIt[238]: 250       Got[438]: 255    Deferred[431]: 16
+   Takethis: 337        Ok[239]: 321     Error[439]: 16    
+
+networkxxiii-out.news.weretis.net
+ ip address: 5.161.41.9 168.119.53.7
+    seconds: 6039           duplicates: 0     max allowed cxns: 8
+    offered: 1010        uw newsgroups: 0          active cxns: 2
+   accepted: 412      uw distributions: 0        sleeping cxns: 0
+    refused: 598            unapproved: 0       want streaming: Yes
+   rejected: 0                filtered: 0         is streaming: Yes
+       size: 1.3Mb           bad sites: 0       duplicate size: 0.0kb
+reject size: 0.0kb   
+  Protocol:
+      Ihave: 0      SendIt[335]: 0         Got[435]: 0      Deferred[436]: 0
+      Check: 1077   SendIt[238]: 412       Got[438]: 598    Deferred[431]: 67
+   Takethis: 412        Ok[239]: 412     Error[439]: 0     

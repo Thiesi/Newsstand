@@ -1,0 +1,106 @@
+innfeed from INN 2.7.3
+pid 28274 started Sat Nov 28 15:02:01 2026
+
+Updated: Sat Nov 28 16:52:29 2026
+Stats period: 600      Stats reset: 43200
+(peers: 2, active-cxns: 2, sleeping-cxns: 0, idle-cxns: 0)
+
+Configuration file: /usr/pkg/etc/inn/innfeed.conf
+
+Global configuration parameters:
+          Mode: Channel
+    News spool: /var/news/spool/articles
+      Pid file: /var/news/run/innfeed.pid
+      Log file: /var/news/log/innfeed.log
+   Debug level: 0            Debug shrinking: false
+     Fast exit: false            stdio-fdmax: 0
+          Mmap: true
+
+Listener Status:
+    Dropped article file: /var/news/spool/innfeed/innfeed-dropped.A028274
+   Dropped article count: 0
+
+Default peer configuration parameters:
+    article timeout: 600       initial connections: 1
+   response timeout: 300           max connections: 2
+  reconnection time: 30      max reconnection time: 3600
+       close period: 86400              max checks: 20
+   DNS retry period: 900         DNS expire period: 86400
+           port num: 119                force IPv4: false
+     want streaming: true           dynamic method: 3
+        no-check on: 95.0%     dynamic backlog low: 20.0%
+       no-check off: 90.0%    dynamic backlog high: 50.0%
+    no-check filter: 50.0   dynamic backlog filter: 0.7
+  backlog limit low: 0               drop-deferred: false
+ backlog limit high: 0               min-queue-cxn: false
+ backlog feed first: false
+     backlog factor: 1.1
+
+Backlog file global values:
+        directory: /var/news/spool/innfeed
+    rotate period: 60  seconds
+checkpoint period: 30  seconds
+   newfile period: 600 seconds
+backlog highwater: 5
+  highwater queue: 10
+
+
+global (process)
+   seconds: 6628
+   offered: 741  	  0.11 art/s
+  accepted: 0    	  0.00 art/s	  0.0%
+   refused: 538  	  0.08 art/s	 72.6%
+  rejected: 0    	  0.00 art/s	  0.0%
+   missing: 0    	  0.00 art/s	  0.0%
+  deferred: 203  	  0.03 art/s	 27.4%
+accpt size: 0 B 	     0 B/s	  0.0%
+rejct size: 0 B 	     0 B/s	  0.0%
+
+weretis
+   Addr 1 : IPv4  168.119.53.7
+   seconds: 6626      art. timeout: 600          ip name: networkxxiii-in.news.weretis.net
+   offered: 150      resp. timeout: 300             port: 119
+  accepted: 0       want streaming: yes      active cxns: 1
+   refused: 137       is streaming: yes    sleeping cxns: 0
+  rejected: 0           max checks: 20      initial cxns: 1
+   missing: 0          no-check on: 95.0%      idle cxns: 0
+  deferred: 13        no-check off: 90.0%       max cxns: 1/2
+  requeued: 0        no-check fltr: 50.0    queue length: 0.0/10
+   spooled: 0       dynamic method: 3              empty: 100.0%
+[overflow]: 0        dyn b'log low: 20.0%        >0%-25%: 0.0%
+[on_close]: 0       dyn b'log high: 50.0%        25%-50%: 0.0%
+[sleeping]: 0       dyn b'log stat: 0.0 %        50%-75%: 0.0%
+ unspooled: 0       dyn b'log fltr: 20.0       75%-<100%: 0.0%
+  no queue: 150     avr.cxns queue: 0.0             full: 0.0%
+accpt size: 0 B      drop-deferred: false   defer length: 0.0
+rejct size: 0 B      min-queue-cxn: false
+                 spooling: UNLIMITED
+   offered:  0.02 art/s   accepted:  0.00 art/s, 0 B/s
+   refused:  0.02 art/s   rejected:  0.00 art/s, 0 B/s
+   missing 0 spooled 0
+
+
+eternal-september
+   Addr 1 : IPv4  46.62.242.176
+   seconds: 6626      art. timeout: 600          ip name: feeder.eternal-september.org
+   offered: 591      resp. timeout: 300             port: 433
+  accepted: 0       want streaming: yes      active cxns: 1
+   refused: 401       is streaming: yes    sleeping cxns: 0
+  rejected: 0           max checks: 20      initial cxns: 1
+   missing: 0          no-check on: 95.0%      idle cxns: 0
+  deferred: 190       no-check off: 90.0%       max cxns: 1/2
+  requeued: 0        no-check fltr: 50.0    queue length: 0.0/10
+   spooled: 0       dynamic method: 3              empty: 0.0%
+[overflow]: 0        dyn b'log low: 20.0%        >0%-25%: 0.0%
+[on_close]: 0       dyn b'log high: 50.0%        25%-50%: 0.0%
+[sleeping]: 0       dyn b'log stat: 0.0 %        50%-75%: 0.0%
+ unspooled: 0       dyn b'log fltr: 20.0       75%-<100%: 0.0%
+  no queue: 524     avr.cxns queue: 0.2             full: 0.0%
+accpt size: 0 B      drop-deferred: false   defer length: 0.0
+rejct size: 0 B      min-queue-cxn: false
+                 spooling: UNLIMITED
+   offered:  0.10 art/s   accepted:  0.00 art/s, 0 B/s
+   refused:  0.07 art/s   rejected:  0.00 art/s, 0 B/s
+   missing 0 spooled 0
+
+

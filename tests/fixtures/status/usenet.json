@@ -1,0 +1,133 @@
+{
+ "generated": "2026-11-28T16:01:42Z",
+ "server": {
+  "inn": "2.7.3",
+  "started": "2026-11-25T18:29:56Z",
+  "mode": "running",
+  "host": "news.networkxxiii.de",
+  "pathhost": "news.networkxxiii.de",
+  "groups": 47256
+ },
+ "incoming": {
+  "period_s": 9541,
+  "offered": 1602,
+  "accepted": 733,
+  "refused": 853,
+  "rejected": 16,
+  "duplicated": 16,
+  "bytes": 3040870,
+  "bytes_note": "innd reports sizes rounded to 0.1 kb/Mb",
+  "peers": [
+   {
+    "id": "feeder.eternal-september.org",
+    "label": "Eternal September",
+    "since": "2026-10-16",
+    "period_s": 9541,
+    "offered": 592,
+    "accepted": 321,
+    "refused": 255,
+    "rejected": 16,
+    "duplicated": 16,
+    "bytes": 1468006,
+    "cxns_active": 1,
+    "cxns_max": 8,
+    "streaming": true
+   },
+   {
+    "id": "networkxxiii-out.news.weretis.net",
+    "label": "weretis.net",
+    "since": "2026-11-28",
+    "period_s": 6039,
+    "offered": 1010,
+    "accepted": 412,
+    "refused": 598,
+    "rejected": 0,
+    "duplicated": 0,
+    "bytes": 1363149,
+    "cxns_active": 2,
+    "cxns_max": 8,
+    "streaming": true
+   }
+  ]
+ },
+ "outgoing": {
+  "stats_reset_s": 43200,
+  "peers": [
+   {
+    "id": "weretis",
+    "label": "weretis.net",
+    "since": "2026-11-28",
+    "period_s": 6626,
+    "offered": 150,
+    "accepted": 0,
+    "refused": 137,
+    "rejected": 0,
+    "deferred": 13,
+    "missing": 0,
+    "bytes": 0,
+    "backlog": 0,
+    "cxns_active": 1,
+    "state": "connected"
+   },
+   {
+    "id": "eternal-september",
+    "label": "Eternal September",
+    "since": "2026-10-16",
+    "period_s": 6626,
+    "offered": 591,
+    "accepted": 0,
+    "refused": 401,
+    "rejected": 0,
+    "deferred": 190,
+    "missing": 0,
+    "bytes": 0,
+    "backlog": 0,
+    "cxns_active": 1,
+    "state": "connected"
+   }
+  ]
+ },
+ "filter": {
+  "since": "2026-11-25T18:29:56Z",
+  "accepted": 10119,
+  "rejected": 5,
+  "refused": 0
+ },
+ "spool": {
+  "buffers": [
+   {
+    "name": "T1",
+    "size": 5368709120,
+    "position": 1148903752,
+    "cycles": 0.21,
+    "newest": "2026-11-28T15:59:55Z",
+    "oldest": "2026-10-15T20:51:18Z"
+   },
+   {
+    "name": "T2",
+    "size": 5368709120,
+    "position": 180224,
+    "cycles": 0.0,
+    "newest": null,
+    "oldest": null
+   },
+   {
+    "name": "T3",
+    "size": 5368709120,
+    "position": 180224,
+    "cycles": 0.0,
+    "newest": null,
+    "oldest": null
+   },
+   {
+    "name": "T4",
+    "size": 5368709120,
+    "position": 180224,
+    "cycles": 0.0,
+    "newest": null,
+    "oldest": null
+   }
+  ],
+  "note": "sizes as reported by cnfsstat (rounded)"
+ }
+}
