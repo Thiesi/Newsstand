@@ -433,3 +433,9 @@ test('account bar links the account portal only when configured', function () {
     $w->login();
     ok(str_contains($w->get('/')->body, '<a class="portal small" href="https://portal.example/users/" rel="noopener">Account and password</a>'));
 });
+
+test('every reader page links the Impressum and the privacy notice', function () {
+    $body = (new PostingWorld())->get('/')->body;
+    ok(str_contains($body, '<a href="https://NetWorkXXIII.de/impressum/">Impressum</a>'), 'Impressum');
+    ok(str_contains($body, '<a href="https://NetWorkXXIII.de/datenschutz/#dienst-usenet">Datenschutz</a>'), 'Datenschutz');
+});
