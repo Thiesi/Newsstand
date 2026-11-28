@@ -161,6 +161,7 @@ final class PostingWorld
     public array $transports = [];
     public string $password = 'correct horse';
     public string $postReply = '240 Article received';
+    public string $postCommandReply = '340 Ok';
     public array $cookies = [];
 
     public function __construct(array $config = [])
@@ -183,7 +184,7 @@ final class PostingWorld
                 'ARTICLE 7' => block('220 7 <orig.1@example.com>', $raw),
                 'AUTHINFO USER *' => '381 PASS required',
                 'AUTHINFO PASS *' => fn (string $l) => $l === 'AUTHINFO PASS ' . $this->password ? '281 Ok' : '481 Authentication failed',
-                'POST' => '340 Ok',
+                'POST' => fn () => $this->postCommandReply,
                 '.' => fn () => $this->postReply,
                 'QUIT' => '205 bye',
             ]);
@@ -390,4 +391,45 @@ test('review fixes: a successful login does not use up the failure budget', func
         $w->cookies = [];
         eq(303, $w->login()->status, "login $i");
     }
+});
+
+test('login log: successes, failures and throttled attempts with the visitor IP, never the password', function () {
+    $w = new PostingWorld();
+    $w->login('me@example.com', 'wrong');
+    $r = $w->login();
+    eq(303, $r->status);
+    $w->cookies = []; // log in again as someone else from the same IP
+    for ($i = 0; $i < 5; $i++) {
+        $w->login('other@example.com', "bad$i");
+    }
+    $log = (string) file_get_contents($w->var . '/log/logins.log');
+    ok(preg_match("/^\\d{4}-\\d\\d-\\d\\dT[\\d:]{8}Z\tme@example\\.com\t192\\.0\\.2\\.7\tfailed\n/", $log) === 1, $log);
+    ok(str_contains($log, "\tme@example.com\t192.0.2.7\tok\n"), $log);
+    ok(str_contains($log, "\tother@example.com\t192.0.2.7\tthrottled\n"), 'sixth attempt from the IP is throttled');
+    ok(!str_contains($log, 'correct horse') && !str_contains($log, 'wrong'), 'no passwords');
+    ok(str_contains((new PostingWorld())->login('me@example.com', 'wrong')->body, 'does not have access to the website'), 'wording covers both causes');
+});
+
+test('posting: an account INN will not let post gets a clear message and keeps its post budget', function () {
+    $w = new PostingWorld();
+    $w->login();
+    $w->postCommandReply = '480 Posting not allowed';
+    $fields = ['csrf' => $w->csrf(), 'group' => 'de.test', 'reply' => '', 'newsgroups' => 'de.test', 'followup_to' => '', 'subject' => 'Test', 'body' => 'Body', 'name' => ''];
+    for ($i = 0; $i < 6; $i++) {
+        $r = $w->post('/post', $fields);
+        eq(403, $r->status, "attempt $i is refused, not throttled");
+    }
+    ok(str_contains($r->body, 'not allowed to post from the website') && str_contains($r->body, '>Body</textarea>'), 'message, text kept');
+    eq(null, end($w->transports)->posted, 'no article text sent');
+    ok(str_contains((string) file_get_contents($w->var . '/log/posts.log'), 'rejected: 480 Posting not allowed'));
+});
+
+test('account bar links the account portal only when configured', function () {
+    $w = new PostingWorld();
+    $w->login();
+    ok(!str_contains($w->get('/')->body, 'Account and password'));
+    $w = new PostingWorld(['account_portal_url' => 'https://portal.example/users/']);
+    ok(!str_contains($w->get('/')->body, 'Account and password'), 'not for anonymous visitors');
+    $w->login();
+    ok(str_contains($w->get('/')->body, '<a class="portal small" href="https://portal.example/users/" rel="noopener">Account and password</a>'));
 });

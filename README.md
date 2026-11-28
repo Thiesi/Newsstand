@@ -7,7 +7,9 @@ A web reader for Usenet, written for NETWORK XXIII's own INN news server at
   search over group names and descriptions. Thread lists built from `References`. Articles with MIME,
   charset and `format=flowed` decoding. Email addresses are partly hidden (`jona…@example.com`).
 - **Logged in:** log in with a mailbox address and password, checked by INN with `AUTHINFO`. You then
-  see full addresses and a raw article view, and you can start threads and reply.
+  see full addresses and a raw article view, and you can start threads and reply. Posts go out from
+  the login address; only the display name can be changed. If `account_portal_url` is set, the
+  account bar links there for password changes.
 - **INN stays in charge** of logins, posting rules, spam filtering and moderation. Newsstand is only a
   client.
 
@@ -94,7 +96,9 @@ the configured server: it is rationed to about 10 connections a minute.
 - **Abuse limits:**
   - failed logins are throttled per IP and per account before INN is asked;
   - each user may post 5 times per 10 minutes and 30 times per day, to at most 3 groups;
-  - every post is logged (time, user, visitor IP, Message-ID, groups), since INN only sees `127.0.0.1`.
+  - every post is logged in `var/log/posts.log` (time, user, visitor IP, Message-ID, groups), and every
+    login attempt in `var/log/logins.log` (time, address, visitor IP, result), since INN and the
+    password check only see `127.0.0.1`. Passwords are never logged.
 - **Web protections:** a strict Content-Security-Policy with no JavaScript, CSRF tokens plus an Origin
   check on every form, and `__Host-` cookies. Logged-in pages are never publicly cacheable.
 

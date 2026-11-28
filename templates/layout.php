@@ -28,6 +28,9 @@ $main = rtrim($mainSite, '/');
     <div class="account">
       <?php if (($currentUser ?? null) !== null): ?>
         <span class="who small" title="Logged in"><?= $h($currentUser) ?></span>
+        <?php if (($accountPortal ?? '') !== ''): ?>
+          <a class="portal small" href="<?= $h($accountPortal) ?>" rel="noopener">Account and password</a>
+        <?php endif ?>
         <form method="post" action="/logout" class="inline-form">
           <input type="hidden" name="csrf" value="<?= $h((string) $csrf) ?>">
           <button type="submit" class="btn">Log out</button>

@@ -18,6 +18,7 @@ use Newsstand\Nntp\NntpException;
 use Newsstand\Nntp\OverviewEntry;
 use Newsstand\Nntp\ResponseCache;
 use Newsstand\Post\Composer;
+use Newsstand\Auth\LoginLog;
 use Newsstand\Post\PostLog;
 use Newsstand\Privacy\Obfuscator;
 use Newsstand\Text\Charset;
@@ -47,6 +48,8 @@ use Newsstand\Threads\Threader;
  */
 final class App
 {
+    private const LOGIN_FAILED = 'That address and password did not work, or your account does not have access to the website.';
+
     /** @var \Closure(): Client */
     private \Closure $connect;
     private ?Client $client = null;
@@ -57,6 +60,7 @@ final class App
     private readonly SessionStore $sessions;
     private readonly Throttle $throttle;
     private readonly PostLog $postLog;
+    private readonly LoginLog $loginLog;
     private ?Session $session = null;
     private ?string $sessionCookie = null;
     private Request $request;
@@ -78,6 +82,7 @@ final class App
         $this->sessions = new SessionStore($sessionDir !== '' ? $sessionDir : $var . '/sessions', $config->int('session_idle'), $config->int('session_lifetime'));
         $this->throttle = new Throttle($var . '/throttle');
         $this->postLog = new PostLog($var . '/log/posts.log');
+        $this->loginLog = new LoginLog($var . '/log/logins.log');
     }
 
     /** Cookies are Secure (and use the __Host- prefix) when the site is served over HTTPS. */
@@ -192,7 +197,7 @@ final class App
             return $this->loginForm($next, 'Log in with your full mailbox address, like name@example.com.', 422, $user);
         }
         if ($password === '' || strlen($password) > 1024 || preg_match('/[\r\n\0]/', $password)) {
-            return $this->loginForm($next, 'That address and password did not work.', 422, $user);
+            return $this->loginForm($next, self::LOGIN_FAILED, 422, $user);
         }
 
         $window = $this->config->int('login_failure_window');
@@ -221,6 +226,7 @@ final class App
         };
         if ($wait > 0) {
             $release();
+            $this->loginLog->record($user, $req->ip, 'throttled');
             $r = $this->loginForm($next, 'Too many failed logins. Please wait ' . self::minutes($wait) . ' before trying again.', 429, $user);
             $r->headers['Retry-After'] = (string) $wait;
             return $r;
@@ -239,7 +245,9 @@ final class App
             return $this->loginForm($next, 'The news server is not answering right now. Please try again in a minute.', 503, $user);
         }
         if (!$ok) {
-            return $this->loginForm($next, 'That address and password did not work.', 422, $user); // keeps the reservations
+            $this->loginLog->record($user, $req->ip, 'failed');
+            // INN gives the same 481 for a wrong password and for an account without web access.
+            return $this->loginForm($next, self::LOGIN_FAILED, 422, $user); // keeps the reservations
         }
 
         $release();
@@ -250,6 +258,7 @@ final class App
             error_log('Newsstand login: cannot create a session: ' . $e->getMessage());
             return $this->loginForm($next, 'Logging in is not possible right now because of a problem on our side.', 500, $user);
         }
+        $this->loginLog->record($user, $req->ip, 'ok');
         return Response::redirect(self::safeNext($next), 303)
             ->setCookie($this->sessionCookieName(), $cookieValue)
             ->deleteCookie($this->loginCookieName());
@@ -395,6 +404,13 @@ final class App
                 $client->post($lines);
             } catch (NntpException $e) {
                 $this->logResult($messageId, $groups, 'rejected: ' . $e->getMessage());
+                if ($e->status === 440 || $e->status === 480) {
+                    // Refused at the POST command, before any article text was sent: the account is logged
+                    // in but may not post (for example, no web posting permission). Nothing went out.
+                    $sent = false;
+                    $unreserve();
+                    return $this->composePage($form, ['form' => 'Your account is not allowed to post from the website, so nothing was posted. If you think it should be, contact the administrators of the news server.'], [], 403);
+                }
                 if ($e->status >= 400 && $e->status < 500) {
                     return $this->composePage($form, ['form' => 'The news server did not accept the post: ' . self::serverText($e->getMessage())], [], 422);
                 }
@@ -759,6 +775,7 @@ final class App
             'mainSite' => $this->config->string('main_site_url'),
             // The layout shows "Log in" or the user with a log-out button.
             'currentUser' => $this->session?->user,
+            'accountPortal' => $this->config->string('account_portal_url'),
             'csrf' => $this->session?->csrf,
             'loginNext' => self::safeNext((string) parse_url($this->request->uri, PHP_URL_PATH)),
         ];

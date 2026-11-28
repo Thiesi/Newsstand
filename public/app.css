@@ -83,6 +83,7 @@ nav.main.news-nav a { display: inline-flex; align-items: center; min-height: 44p
 /* account bar */
 .account { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
 .account .who { font-family: var(--mono); color: var(--muted); overflow-wrap: anywhere; }
+.account .portal { display: inline-flex; align-items: center; min-height: 44px; }
 .inline-form { display: inline; margin: 0; }
 .btn { min-height: 44px; }
 .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }

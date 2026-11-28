@@ -37,4 +37,6 @@ return [
     'posts_per_10_minutes' => 5,
     'posts_per_day' => 30,
     'max_crosspost' => 3,
+    // Where users change their password and app passwords (PostfixAdmin's user portal). Empty: no link.
+    'account_portal_url' => '',
 ];
