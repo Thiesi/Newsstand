@@ -448,3 +448,8 @@ test('login: the address is lower-cased, so the From matches the account', funct
     eq(200, $w->post('/post', $fields)->status);
     ok(in_array('From: Me <me@example.com>', end($w->transports)->posted, true), 'From');
 });
+
+test('the login page links the privacy notice', function () {
+    ok(str_contains((new PostingWorld())->get('/login')->body, 'Privacy</a></p>'));
+    ok(substr_count((new PostingWorld())->get('/login')->body, 'href="https://NetWorkXXIII.de/privacy/#dienst-usenet"') === 2, 'form note and footer');
+});
