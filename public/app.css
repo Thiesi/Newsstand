@@ -104,11 +104,12 @@ nav.main.news-nav a { display: inline-flex; align-items: center; min-height: 44p
 
 @media (max-width: 620px) {
   /* Row 1: brand and the "Log in" button. Row 2: the section links in one line (scrolling sideways if a
-     very narrow screen cannot fit them). Logged in, the account bar (address, portal, log out) is row 3. */
+     very narrow screen cannot fit them). Logged in, the account bar is row 3. */
   header.top .brand { grid-row: 1; grid-column: 1; }
   header.top .account { grid-row: 1; grid-column: 2; justify-content: flex-end; }
   header.top .account.logged-in { grid-row: 3; grid-column: 1 / -1; justify-content: space-between; }
-  header.top .account .who { flex: 1; min-width: 0; }
+  /* Logged in: the address on a line of its own, then the account link and "Log out". */
+  header.top .account .who { flex: 1 1 100%; min-width: 0; }
   header.top nav.main.news-nav {
     grid-row: 2; grid-column: 1 / -1; min-width: 0; margin: 0 0 0 -7px;
     flex-wrap: nowrap; justify-content: flex-start; gap: 0; overflow-x: auto; scrollbar-width: none;
