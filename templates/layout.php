@@ -10,6 +10,7 @@ $main = rtrim($mainSite, '/');
 <title><?= $x($title) ?> · News · NETWORK XXIII</title>
 <meta name="description" content="<?= $x($description) ?>">
 <meta name="theme-color" content="#cd2127">
+<meta name="darkreader-lock">
 <link rel="icon" href="<?= $h($main) ?>/networkxxiii-23.svg" type="image/svg+xml">
 <link rel="stylesheet" href="<?= $h($main) ?>/site.css">
 <link rel="stylesheet" href="/app.css">

@@ -121,5 +121,5 @@ details.chart-table .table-scroll { max-height: 320px; overflow: auto; margin-to
 }
 
 @media (forced-colors: active) {
-  .key, .line-key, .buffer .meter span { forced-color-adjust: none; }
+  .key, .line-key, .buffer .meter span, .chart .bar { forced-color-adjust: none; }
 }

@@ -68,7 +68,7 @@
     const order = [...labels.keys()].sort((a, b) => labels.get(a).localeCompare(labels.get(b)) || a.localeCompare(b));
     const colour = new Map(order.map((label, i) => [label, i < SERIES ? `var(--series-${i + 1})` : 'var(--muted)']));
     return {
-      label: id => byId.get(id) || id,
+      label: id => byId.get(id) || (id === 'localhost' ? 'Posted here' : id),  // localhost: local posts (web reader)
       colour: label => colour.get(label) || 'var(--muted)',
       rank: label => { const i = order.indexOf(label); return i < 0 ? order.length : i; },
       count: labels.size,
@@ -245,7 +245,8 @@
         const shape = isTop
           ? svg('path', { class: 'bar', d: topRounded(cx - bw / 2, y0, bw, hh, 4) })
           : svg('rect', { class: 'bar', x: cx - bw / 2, y: y0, width: bw, height: hh });
-        shape.setAttribute('fill', d.colour);
+        // Through CSS, not the fill attribute: var() in SVG presentation attributes is not reliable everywhere.
+        shape.style.fill = d.colour;
         root.append(shape);
         y = y0;
       });
