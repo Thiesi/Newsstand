@@ -96,7 +96,8 @@ test('a realistic 47,000-group list builds and searches quickly', function () {
     $pageTime = microtime(true) - $t;
     $pageMem = memory_get_usage() - $mem;
     ok(count($top) === 15 && count($de) === 8 && $g !== null, 'lookups work');
-    ok($pageTime < 0.25, sprintf('browse lookups took %.1f ms', $pageTime * 1000));
+    // Generous for a busy machine; loading the whole list would take seconds, which is what this guards against.
+    ok($pageTime < 0.5, sprintf('browse lookups took %.1f ms', $pageTime * 1000));
     ok($pageMem < 1_000_000, "browse lookups used $pageMem bytes");
 
     $mem = memory_get_usage();

@@ -51,14 +51,18 @@ final class Config
             'cache_fresh_overview' => 60,
             'cache_fresh_article' => 3600,
             'cache_max_age' => 86400,
-            // Logins (phase 3). session_dir defaults to <var_dir>/sessions.
+            // Sessions. session_dir defaults to <var_dir>/sessions.
             'session_dir' => '',
             'session_idle' => 7200,
             'session_lifetime' => 86400,
-            // Failed logins allowed per visitor IP (IPv6: per /64) and per account, and the window in seconds.
-            'login_failures_per_ip' => 5,
-            'login_failures_per_account' => 10,
-            'login_failure_window' => 900,
+            // Central login (OpenID Connect). Logging in is unavailable while issuer or client id is empty.
+            'oidc_issuer' => '',
+            'oidc_client_id' => '',
+            'oidc_client_secret' => '',
+            // Name of the ID-token claim listing the account's services; empty: not checked here.
+            'oidc_services_claim' => '',
+            // Private EC P-256 key for post tokens (bin/make-post-token-key.php); readable by the web user only.
+            'post_token_key' => '',
             // Post limits per user (docs/PLAN.md): 5 per 10 minutes, 30 per day, at most 3 groups.
             'posts_per_10_minutes' => 5,
             'posts_per_day' => 30,

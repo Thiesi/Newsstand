@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Newsstand\Auth\PostToken;
 use Newsstand\Auth\SessionStore;
 use Newsstand\Auth\Throttle;
 use Newsstand\Config;
@@ -11,20 +12,20 @@ use Newsstand\Post\Composer;
 use Newsstand\Web\App;
 use Newsstand\Web\Request;
 
-/* Phase 3: login, sessions, posting, limits. All against the fake NNTP server; nothing is ever posted. */
+/* Login (through a fake central login service), sessions, posting, limits. Nothing is ever posted. */
 
 // ---- sessions ---------------------------------------------------------------------------------
 
-test('sessions: the password is only readable with the cookie', function () {
+test('sessions: the ID token is only readable with the cookie', function () {
     $dir = tempDir();
     $store = new SessionStore($dir);
-    [$cookie, $s] = $store->create('jane.doe@example.com', 'hunter2 with spaces');
-    eq('hunter2 with spaces', $store->load($cookie)->password());
+    [$cookie, $s] = $store->create('jane.doe@example.com', 'hunter2.id.token');
+    eq('hunter2.id.token', $store->load($cookie)->idToken());
     eq('jane.doe@example.com', $store->load($cookie)->user);
 
     $files = glob("$dir/*.json");
     eq(1, count($files));
-    ok(!str_contains((string) file_get_contents($files[0]), 'hunter2'), 'password stored in plain text');
+    ok(!str_contains((string) file_get_contents($files[0]), 'hunter2'), 'token stored in plain text');
     ok(!str_contains(basename($files[0]), explode('.', $cookie)[0]), 'file named after the raw id');
 
     [$id] = explode('.', $cookie);
@@ -157,16 +158,22 @@ final class PostingWorld
 {
     public App $app;
     public string $var;
+    public FakeIdp $idp;
+    public string $publicKey;
     /** @var list<FakeTransport> */
     public array $transports = [];
-    public string $password = 'correct horse';
+    /** When false, INN refuses every token (account disabled or without web access). */
+    public bool $innAcceptsTokens = true;
     public string $postReply = '240 Article received';
     public string $postCommandReply = '340 Ok';
     public array $cookies = [];
+    private string $authUser = '';
 
     public function __construct(array $config = [])
     {
         $this->var = tempDir();
+        $this->idp = new FakeIdp();
+        [$keyFile, $this->publicKey] = postTokenKeys();
         $groups = new GroupCache($this->var . '/cache');
         $groups->store([
             'de.test' => [7, 1, 'y', 'Testing', 0],
@@ -182,8 +189,14 @@ final class PostingWorld
                 'OVER 7' => block('224 ok', $over),
                 'OVER 1-7' => block('224 ok', $over),
                 'ARTICLE 7' => block('220 7 <orig.1@example.com>', $raw),
-                'AUTHINFO USER *' => '381 PASS required',
-                'AUTHINFO PASS *' => fn (string $l) => $l === 'AUTHINFO PASS ' . $this->password ? '281 Ok' : '481 Authentication failed',
+                'AUTHINFO USER *' => function (string $l): string {
+                    $this->authUser = substr($l, strlen('AUTHINFO USER '));
+                    return '381 PASS required';
+                },
+                // Like INN's loopback authenticator: a valid, fresh token for the named user.
+                'AUTHINFO PASS *' => fn (string $l): string => $this->innAcceptsTokens
+                    && PostToken::verify(substr($l, strlen('AUTHINFO PASS ')), $this->authUser, $this->publicKey) !== null
+                    ? '281 Ok' : '481 Authentication failed',
                 'POST' => fn () => $this->postCommandReply,
                 '.' => fn () => $this->postReply,
                 'QUIT' => '205 bye',
@@ -191,12 +204,19 @@ final class PostingWorld
             $this->transports[] = $t;
             return new Client($t);
         };
-        $this->app = new App(Config::fromArray(['var_dir' => $this->var, 'site_url' => 'https://news.example'] + $config), $groups, $connect);
+        $this->app = new App(Config::fromArray($config + [
+            'var_dir' => $this->var,
+            'site_url' => 'https://news.example',
+            'oidc_issuer' => FakeIdp::ISSUER,
+            'oidc_client_id' => 'newsstand',
+            'oidc_client_secret' => 's3cret',
+            'post_token_key' => $keyFile,
+        ]), $groups, $connect, $this->idp->http());
     }
 
-    public function get(string $uri): \Newsstand\Web\Response
+    public function get(string $uri, string $ip = '192.0.2.7'): \Newsstand\Web\Response
     {
-        return $this->keep($this->app->handleRequest(new Request('GET', $uri, $this->cookies, [], '192.0.2.7', 'news.example')));
+        return $this->keep($this->app->handleRequest(new Request('GET', $uri, $this->cookies, [], $ip, 'news.example')));
     }
 
     public function post(string $uri, array $fields, ?string $origin = 'https://news.example', string $ip = '192.0.2.7'): \Newsstand\Web\Response
@@ -204,16 +224,25 @@ final class PostingWorld
         return $this->keep($this->app->handleRequest(new Request('POST', $uri, $this->cookies, $fields, $ip, 'news.example', $origin)));
     }
 
-    public function login(string $user = 'me@example.com', ?string $password = null): \Newsstand\Web\Response
+    /** Starts a login; returns the authorization URL's query (state, nonce, …). */
+    public function startLogin(string $next = '/g/de.test'): array
     {
-        $form = $this->get('/login');
-        preg_match('/name="token" value="([^"]+)"/', $form->body, $m);
-        return $this->post('/login', ['token' => $m[1], 'next' => '/g/de.test', 'user' => $user, 'password' => $password ?? $this->password]);
+        $r = $this->get('/login?next=' . rawurlencode($next));
+        parse_str((string) parse_url((string) ($r->headers['Location'] ?? ''), PHP_URL_QUERY), $q);
+        return $q;
+    }
+
+    /** The whole round trip through the fake login service, as $email. Returns the callback's response. */
+    public function login(string $email = 'me@example.com', array $claims = []): \Newsstand\Web\Response
+    {
+        $q = $this->startLogin();
+        $this->idp->claims = ['nonce' => $q['nonce'] ?? '', 'email' => $email] + $claims;
+        return $this->get('/login/callback?code=the-code&state=' . rawurlencode($q['state'] ?? ''));
     }
 
     public function csrf(): string
     {
-        preg_match('/name="csrf" value="([^"]+)"/', $this->get('/')->body, $m);
+        preg_match('/name="csrf" value="([^"]+)"/', $this->get('/browse')->body, $m);
         return $m[1] ?? '';
     }
 
@@ -230,54 +259,97 @@ final class PostingWorld
     }
 }
 
-test('login: success sets a session cookie, reveals addresses, makes pages private', function () {
+test('login: the central login round trip sets a session cookie, reveals addresses, makes pages private', function () {
     $w = new PostingWorld();
     $anon = $w->get('/g/de.test/7');
     ok(str_contains($anon->body, 'jane…@example.com') && !str_contains($anon->body, 'jane.doe@'), 'anonymous view obfuscated');
     eq('public, max-age=60', $anon->headers['Cache-Control']);
 
+    $start = $w->get('/login?next=' . rawurlencode('/g/de.test'));
+    eq(303, $start->status);
+    ok(str_starts_with($start->headers['Location'], FakeIdp::ISSUER . 'oauth2/auth?'), 'sent to the login service');
+    eq('no-store', $start->headers['Cache-Control']);
+    ok(isset($w->cookies['__Host-newsstand-login']), 'flow cookie');
+    eq(600, $start->cookies['__Host-newsstand-login']['maxAge']);
+
+    $w->cookies = [];
     $r = $w->login();
     eq(303, $r->status);
     eq('/g/de.test', $r->headers['Location']);
     eq('no-store', $r->headers['Cache-Control']);
     ok(isset($w->cookies['__Host-newsstand']), 'session cookie');
-    ok(!isset($w->cookies['__Host-newsstand-login']), 'login cookie removed');
+    ok(!isset($w->cookies['__Host-newsstand-login']), 'flow cookie removed');
+    eq('https://news.example/login/callback', $w->idp->lastTokenRequest['form']['redirect_uri']);
 
     $page = $w->get('/g/de.test/7');
     ok(str_contains($page->body, 'jane.doe@example.com'), 'logged-in view shows the address');
     ok(str_contains($page->body, 'me@example.com') && str_contains($page->body, 'Log out'), 'account bar');
     eq('private, no-cache', $page->headers['Cache-Control']);
-    ok(str_contains($page->body, '/g/de.test/7/raw'), 'raw link');
     ok(str_contains($w->get('/g/de.test/7/raw')->body, 'jane.doe@example.com'), 'raw view');
+
+    $files = glob($w->var . '/sessions/*.json');
+    eq(1, count($files));
+    ok(!str_contains((string) file_get_contents($files[0]), 'eyJ'), 'the ID token is not stored readable');
 });
 
-test('login: wrong password, expired form, cross-site and non-address logins are refused', function () {
+test('login: forged, stale, cancelled and invalid callbacks are refused', function () {
     $w = new PostingWorld();
-    eq(422, $w->login('me@example.com', 'wrong')->status);
-    ok(!isset($w->cookies['__Host-newsstand']));
-    eq(422, $w->login('not-an-address', 'x')->status);
-    eq(403, $w->post('/login', ['token' => 'forged', 'user' => 'me@example.com', 'password' => $w->password])->status, 'token without cookie');
+    eq(400, $w->get('/login/callback?code=x&state=y')->status, 'no flow cookie');
+    $q = $w->startLogin();
+    eq(400, $w->get('/login/callback?code=x&state=wrong')->status, 'state mismatch');
+    ok(!isset($w->cookies['__Host-newsstand-login']), 'flow cookie spent');
 
-    $form = $w->get('/login');
-    preg_match('/name="token" value="([^"]+)"/', $form->body, $m);
-    eq(403, $w->post('/login', ['token' => $m[1], 'user' => 'me@example.com', 'password' => $w->password], 'https://evil.example')->status, 'cross-site');
-    eq('/', (function () use ($w) {
-        $form = $w->get('/login');
-        preg_match('/name="token" value="([^"]+)"/', $form->body, $m);
-        return $w->post('/login', ['token' => $m[1], 'next' => '//evil.example/', 'user' => 'me@example.com', 'password' => $w->password])->headers['Location'];
-    })(), 'open redirect');
+    $q = $w->startLogin();
+    $r = $w->get('/login/callback?error=access_denied&state=' . rawurlencode($q['state']));
+    eq(403, $r->status, 'cancelled, or no web access');
+    ok(str_contains($r->body, 'You were not logged in'));
+
+    $q = $w->startLogin();
+    $w->idp->claims = ['nonce' => 'not-the-nonce'];
+    eq(502, $w->get('/login/callback?code=x&state=' . rawurlencode($q['state']))->status, 'replayed ID token (nonce)');
+    eq(502, $w->login('me@example.com', ['email_verified' => false])->status, 'unverified address');
+    eq(502, $w->login('not-an-address')->status, 'no usable address');
+    ok(!isset($w->cookies['__Host-newsstand']), 'never logged in');
+
+    $w2 = new PostingWorld(['oidc_services_claim' => 'nx_services']);
+    eq(502, $w2->login('me@example.com', ['nx_services' => ['mail', 'news']])->status, 'service list without newsstand');
+    eq(303, $w2->login('me@example.com', ['nx_services' => ['mail', 'newsstand']])->status, 'with newsstand');
+
+    $w3 = new PostingWorld();
+    $q = $w3->startLogin('//evil.example/');
+    $w3->idp->claims = ['nonce' => $q['nonce']];
+    eq('/', $w3->get('/login/callback?code=x&state=' . rawurlencode($q['state']))->headers['Location'], 'open redirect');
 });
 
-test('login: failures are throttled per IP and per account, before INN is asked', function () {
+test('login: unavailable without configuration; callbacks are throttled per IP', function () {
+    $w = new PostingWorld(['oidc_issuer' => '']);
+    $r = $w->get('/login');
+    eq(503, $r->status);
+    ok(str_contains($r->body, 'not available yet'));
+
     $w = new PostingWorld();
-    for ($i = 0; $i < 5; $i++) {
-        eq(422, $w->login('me@example.com', "wrong$i")->status);
+    for ($i = 0; $i < 20; $i++) {
+        $w->login();
+        $w->cookies = [];
     }
-    $asked = count($w->transports);
     $r = $w->login();
-    eq(429, $r->status, 'sixth attempt from the same IP');
+    eq(429, $r->status, 'the 21st callback in 10 minutes');
     ok(isset($r->headers['Retry-After']));
-    eq($asked, count($w->transports), 'no connection while throttled');
+});
+
+test('logout needs the CSRF token, ends the central session too; raw view needs a login', function () {
+    $w = new PostingWorld();
+    eq(303, $w->get('/g/de.test/7/raw')->status);
+    $w->login();
+    $w->post('/logout', ['csrf' => 'wrong']);
+    ok(isset($w->cookies['__Host-newsstand']), 'forged logout ignored');
+    $r = $w->post('/logout', ['csrf' => $w->csrf()]);
+    ok(!isset($w->cookies['__Host-newsstand']), 'logged out');
+    ok(str_starts_with($r->headers['Location'], FakeIdp::ISSUER . 'oauth2/sessions/logout?id_token_hint=eyJ'), $r->headers['Location']);
+    ok(str_contains($r->headers['Location'], 'post_logout_redirect_uri=https%3A%2F%2Fnews.example%2F'));
+    eq(303, $w->get('/g/de.test/7/raw')->status);
+    ok(str_contains($w->get('/g/de.test/7')->body, 'jane…@example.com'), 'obfuscated again');
+    ok(str_contains($w->get('/browse')->headers['Content-Security-Policy'], "form-action 'self' https://login.example;"), 'the logout redirect is allowed');
 });
 
 test('posting: login required, reply prefilled, article built, logged and counted', function () {
@@ -297,7 +369,9 @@ test('posting: login required, reply prefilled, article built, logged and counte
     eq(200, $r->status, strip_tags($r->body));
     ok(str_contains($r->body, 'Your article was sent'));
     $t = end($w->transports);
-    ok(in_array('AUTHINFO PASS correct horse', $t->sent, true), 'logged in for the post');
+    $pass = array_values(array_filter($t->sent, static fn ($l) => str_starts_with($l, 'AUTHINFO PASS ')));
+    eq(1, count($pass));
+    ok(PostToken::verify(substr($pass[0], 14), 'me@example.com', $w->publicKey) !== null, 'logged in with a signed token');
     $article = implode("\n", $t->posted);
     ok(str_contains($article, 'From: Me Myself <me@example.com>'), 'From is the login address');
     ok(str_contains($article, 'References: <root.0@example.com> <orig.1@example.com>'), 'References');
@@ -341,34 +415,29 @@ test('posting: limits, crosspost cap, rejected posts, CSRF', function () {
     ok(str_contains($r->body, '>Body</textarea>'), 'text kept');
 });
 
-test('posting: a password INN no longer accepts logs the user out but keeps the text', function () {
+test('posting: a token INN refuses (account disabled or without web access) logs the user out but keeps the text', function () {
     $w = new PostingWorld();
     $w->login();
     $csrf = $w->csrf();
-    $w->password = 'changed';
+    $w->innAcceptsTokens = false;
     $r = $w->post('/post', ['csrf' => $csrf, 'group' => 'de.test', 'reply' => '', 'newsgroups' => 'de.test', 'followup_to' => '', 'subject' => 'S', 'body' => 'Keep me', 'name' => '']);
     eq(403, $r->status);
-    ok(str_contains($r->body, 'Keep me'));
+    ok(str_contains($r->body, 'Keep me') && str_contains($r->body, 'may no longer have access'));
     ok(!isset($w->cookies['__Host-newsstand']), 'logged out');
     ok(!file_exists($w->var . '/log/posts.log'), 'nothing logged: nothing was sent');
 });
 
-test('logout needs the CSRF token; raw view needs a login', function () {
-    $w = new PostingWorld();
-    eq(303, $w->get('/g/de.test/7/raw')->status);
+test('posting: without a signing key nothing is sent and the user is told', function () {
+    $w = new PostingWorld(['post_token_key' => tempDir() . '/missing.key']);
     $w->login();
-    $w->post('/logout', ['csrf' => 'wrong']);
-    ok(isset($w->cookies['__Host-newsstand']), 'forged logout ignored');
-    $w->post('/logout', ['csrf' => $w->csrf()]);
-    ok(!isset($w->cookies['__Host-newsstand']), 'logged out');
-    eq(303, $w->get('/g/de.test/7/raw')->status);
-    ok(str_contains($w->get('/g/de.test/7')->body, 'jane…@example.com'), 'obfuscated again');
+    $r = $w->post('/post', ['csrf' => $w->csrf(), 'group' => 'de.test', 'reply' => '', 'newsgroups' => 'de.test', 'followup_to' => '', 'subject' => 'S', 'body' => 'Keep me', 'name' => '']);
+    eq(500, $r->status);
+    ok(str_contains($r->body, 'Nothing was posted') && str_contains($r->body, 'Keep me'));
 });
 
 test('review fixes: encoded-word spoofing, IPv4-mapped keys, atomic take and release', function () {
     $lines = Composer::build('me@example.com', '=?UTF-8?B?QWRtaW4gPGJvc3NAZXhhbXBsZS5vcmc+?=', ['de.test'], '=?x?Q?y?=', 'b', '<x@y>');
-    $headers = \Newsstand\Mime\Headers::parse(implode("
-", array_slice($lines, 0, (int) array_search('', $lines, true))));
+    $headers = \Newsstand\Mime\Headers::parse(implode("\n", array_slice($lines, 0, (int) array_search('', $lines, true))));
     $decoded = $headers->decoded('From');
     eq('=?x?Q?y?=', $headers->decoded('Subject'), 'subject decodes to the literal text');
     eq('=?UTF-8?B?QWRtaW4gPGJvc3NAZXhhbXBsZS5vcmc+?= <me@example.com>', $decoded, 'decodes to the literal text');
@@ -385,29 +454,15 @@ test('review fixes: encoded-word spoofing, IPv4-mapped keys, atomic take and rel
     eq(0, $t->take('k', [60 => 2], 1002), 'room again after release');
 });
 
-test('review fixes: a successful login does not use up the failure budget', function () {
+test('login log: successes and failures with the visitor IP, never tokens', function () {
     $w = new PostingWorld();
-    for ($i = 0; $i < 8; $i++) {
-        $w->cookies = [];
-        eq(303, $w->login()->status, "login $i");
-    }
-});
-
-test('login log: successes, failures and throttled attempts with the visitor IP, never the password', function () {
-    $w = new PostingWorld();
-    $w->login('me@example.com', 'wrong');
-    $r = $w->login();
-    eq(303, $r->status);
-    $w->cookies = []; // log in again as someone else from the same IP
-    for ($i = 0; $i < 5; $i++) {
-        $w->login('other@example.com', "bad$i");
-    }
+    $q = $w->startLogin();
+    $w->get('/login/callback?error=access_denied&state=' . rawurlencode($q['state']));
+    eq(303, $w->login()->status);
     $log = (string) file_get_contents($w->var . '/log/logins.log');
-    ok(preg_match("/^\\d{4}-\\d\\d-\\d\\dT[\\d:]{8}Z\tme@example\\.com\t192\\.0\\.2\\.7\tfailed\n/", $log) === 1, $log);
+    ok(preg_match("/^\\d{4}-\\d\\d-\\d\\dT[\\d:]{8}Z\t\t192\\.0\\.2\\.7\tfailed: access_denied\n/", $log) === 1, $log);
     ok(str_contains($log, "\tme@example.com\t192.0.2.7\tok\n"), $log);
-    ok(str_contains($log, "\tother@example.com\t192.0.2.7\tthrottled\n"), 'sixth attempt from the IP is throttled');
-    ok(!str_contains($log, 'correct horse') && !str_contains($log, 'wrong'), 'no passwords');
-    ok(str_contains((new PostingWorld())->login('me@example.com', 'wrong')->body, 'does not have access to the website'), 'wording covers both causes');
+    ok(!str_contains($log, 'eyJ') && !str_contains($log, 'the-code'), 'no tokens or codes');
 });
 
 test('posting: an account INN will not let post gets a clear message and keeps its post budget', function () {
@@ -427,11 +482,11 @@ test('posting: an account INN will not let post gets a clear message and keeps i
 test('account bar links the account portal only when configured', function () {
     $w = new PostingWorld();
     $w->login();
-    ok(!str_contains($w->get('/')->body, 'Account and password'));
+    ok(!str_contains($w->get('/browse')->body, 'Account and password'));
     $w = new PostingWorld(['account_portal_url' => 'https://portal.example/users/']);
-    ok(!str_contains($w->get('/')->body, 'Account and password'), 'not for anonymous visitors');
+    ok(!str_contains($w->get('/browse')->body, 'Account and password'), 'not for anonymous visitors');
     $w->login();
-    ok(str_contains($w->get('/')->body, '<a class="portal small" href="https://portal.example/users/" rel="noopener">Account and password</a>'));
+    ok(str_contains($w->get('/browse')->body, '<a class="portal small" href="https://portal.example/users/" rel="noopener">Account and password</a>'));
 });
 
 test('every reader page links the legal notice and the privacy notice', function () {
@@ -443,13 +498,14 @@ test('every reader page links the legal notice and the privacy notice', function
 test('login: the address is lower-cased, so the From matches the account', function () {
     $w = new PostingWorld();
     eq(303, $w->login('Me@Example.COM')->status);
-    ok(in_array('AUTHINFO USER me@example.com', end($w->transports)->sent, true), 'INN gets the lower-case name');
     $fields = ['csrf' => $w->csrf(), 'group' => 'de.test', 'reply' => '', 'newsgroups' => 'de.test', 'followup_to' => '', 'subject' => 'Test', 'body' => 'Body', 'name' => 'Me'];
     eq(200, $w->post('/post', $fields)->status);
+    ok(in_array('AUTHINFO USER me@example.com', end($w->transports)->sent, true), 'INN gets the lower-case name');
     ok(in_array('From: Me <me@example.com>', end($w->transports)->posted, true), 'From');
 });
 
-test('the login page links the privacy notice', function () {
-    ok(str_contains((new PostingWorld())->get('/login')->body, 'Privacy</a></p>'));
-    ok(substr_count((new PostingWorld())->get('/login')->body, 'href="https://NetWorkXXIII.de/privacy/#dienst-usenet"') === 2, 'form note and footer');
+test('the login problem page links the privacy notice', function () {
+    $body = (new PostingWorld())->get('/login/callback')->body;
+    eq(2, substr_count($body, 'href="https://NetWorkXXIII.de/privacy/#dienst-usenet"'), 'page and footer');
+    ok(str_contains($body, 'Newsstand never sees your password'));
 });

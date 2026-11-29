@@ -6,8 +6,9 @@ A web reader for Usenet, written for NETWORK XXIII's own INN news server at
 - **Reading (anonymous):** all newsgroups on the server (about 47,000). A browsable hierarchy and a
   search over group names and descriptions. Thread lists built from `References`. Articles with MIME,
   charset and `format=flowed` decoding. Email addresses are partly hidden (`jona…@example.com`).
-- **Logged in:** log in with a mailbox address and password, checked by INN with `AUTHINFO`. You then
-  see full addresses and a raw article view, and you can start threads and reply. Posts go out from
+- **Logged in:** log in with your NETWORK XXIII account at the central login service (OpenID Connect;
+  Newsstand never sees the password). You then see full addresses and a raw article view, and you can
+  start threads and reply. Posts go out from
   the login address; only the display name can be changed. If `account_portal_url` is set, the
   account bar links there for password changes.
 - **INN stays in charge** of logins, posting rules, spam filtering and moderation. Newsstand is only a
@@ -57,7 +58,8 @@ What Newsstand depends on:
 |---|---|---|
 | NNTP listener | `nnrpd` on loopback, port from the config | nothing loads |
 | Read-only until login | greeting says "(no posting)"; anonymous `POST` gets 480 | **anonymous visitors could post**: stop the site |
-| Login chain | `AUTHINFO USER`/`PASS`, checked by INN (account file, then IMAP) | logins and posting fail; reading works |
+| Central login | the OpenID Connect provider (`oidc_issuer`), reachable over HTTPS from PHP (`allow_url_fopen`) | logins fail; reading works |
+| Post tokens | INN's loopback authenticator accepts `nxt1.` tokens signed with `post_token_key` (public key on INN's side) and checks the account centrally | posting fails; reading works |
 | Spawn limit | inetd limit on the listener above `nntp_budget_per_minute` + `nntp_budget_burst` (pass `--inetd-limit`) | the listener closes for everyone for 10 minutes |
 | Commands | `LIST ACTIVE`, `LIST NEWSGROUPS`, `GROUP`, `OVER` (overview data), `ARTICLE`, `POST` | the matching pages fail |
 | Group status | `y` or `m` in the active file for groups that take posts | posting is refused |
@@ -91,14 +93,20 @@ the configured server: it is rationed to about 10 connections a minute.
   text through it. `tests/ObfuscationTest.php` renders real-world-style articles through the real pages
   and searches the HTML with an independent leak detector. When an address slips through, add the
   article (with example addresses) to `tests/fixtures/articles/`.
-- **Sessions keep the password only in encrypted form.** The cookie is `<id>.<key>`. The server stores
-  the password encrypted with AES-256-GCM under a key that only the cookie has.
+- **Logins go through the central login service** (OpenID Connect: authorization code with PKCE, ID
+  token checked against the provider's keys). The account address comes from the `email` claim.
+- **Posting uses signed tokens, not passwords.** For each post, Newsstand signs a 60-second token
+  (`src/Auth/PostToken.php`, ECDSA P-256) and sends it to INN as the `AUTHINFO` password. INN's loopback
+  authenticator holds only the public key, accepts each token once, and checks the account centrally.
+  Create the key pair with `bin/make-post-token-key.php`.
+- **Sessions store no secrets in readable form.** The cookie is `<id>.<key>`. The server keeps the ID
+  token (used only to end the central session at logout) encrypted under a key that only the cookie has.
 - **Abuse limits:**
-  - failed logins are throttled per IP and per account before INN is asked;
+  - login callbacks are limited per IP (the login service itself guards against password guessing);
   - each user may post 5 times per 10 minutes and 30 times per day, to at most 3 groups;
   - every post is logged in `var/log/posts.log` (time, user, visitor IP, Message-ID, groups), and every
-    login attempt in `var/log/logins.log` (time, address, visitor IP, result), since INN and the
-    password check only see `127.0.0.1`. Passwords are never logged.
+    login in `var/log/logins.log` (time, address, visitor IP, result), since INN only sees
+    `127.0.0.1`. Tokens are never logged.
 - **Web protections:** a strict Content-Security-Policy with no JavaScript, CSRF tokens plus an Origin
   check on every form, and `__Host-` cookies. Logged-in pages are never publicly cacheable.
 

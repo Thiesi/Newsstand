@@ -112,3 +112,24 @@ test('server check: local checks report config, budget, files and cache age', fu
     $check->local();
     ok(!str_contains(implode("\n", statuses($check, ServerCheck::WARN)), 'too close'));
 });
+
+test('server check: central login settings and the post-token key', function () {
+    $var = tempDir();
+    $check = new ServerCheck(Config::fromArray(['var_dir' => $var]));
+    $check->local();
+    $warns = implode("\n", statuses($check, ServerCheck::WARN));
+    ok(str_contains($warns, 'Central login is not configured') && str_contains($warns, 'post_token_key is not set'), $warns);
+
+    [$keyFile] = postTokenKeys();
+    $check = new ServerCheck(Config::fromArray(['var_dir' => $var, 'oidc_issuer' => 'https://login.example/', 'oidc_client_id' => 'newsstand',
+        'oidc_client_secret' => 's', 'post_token_key' => $keyFile]));
+    $check->local();
+    $oks = implode("\n", statuses($check, ServerCheck::OK));
+    ok(str_contains($oks, 'Central login: https://login.example/') && str_contains($oks, 'private EC P-256 key'), $oks);
+
+    $check = new ServerCheck(Config::fromArray(['var_dir' => $var, 'oidc_issuer' => 'http://login.example/', 'oidc_client_id' => 'n',
+        'post_token_key' => $var . '/missing.key']));
+    $check->local();
+    $fails = implode("\n", statuses($check, ServerCheck::FAIL));
+    ok(str_contains($fails, 'must be an https:// URL') && str_contains($fails, 'oidc_client_secret is empty') && str_contains($fails, 'not readable as a private key'), $fails);
+});

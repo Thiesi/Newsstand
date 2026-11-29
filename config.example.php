@@ -31,9 +31,14 @@ return [
     'session_dir' => '',
     'session_idle' => 7200,
     'session_lifetime' => 86400,
-    'login_failures_per_ip' => 5,
-    'login_failures_per_account' => 10,
-    'login_failure_window' => 900,
+    // Central login (OpenID Connect) at the station's login service. The secret is written here on the
+    // server only; never commit it. Logging in is unavailable while issuer or client id is empty.
+    'oidc_issuer' => 'https://login.networkxxiii.de/',
+    'oidc_client_id' => '',
+    'oidc_client_secret' => '',
+    'oidc_services_claim' => '',
+    // Private key for signed post tokens (bin/make-post-token-key.php); readable by the web user only.
+    'post_token_key' => '/usr/pkg/etc/newsstand/post-token.key',
     'posts_per_10_minutes' => 5,
     'posts_per_day' => 30,
     'max_crosspost' => 3,

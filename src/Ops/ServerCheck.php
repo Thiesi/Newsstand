@@ -92,6 +92,39 @@ final class ServerCheck
             $this->add(self::OK, "Connection budget: at most $peak new connections in 60 s (listener limit {$this->inetdLimit})");
         }
 
+        // Central login and post tokens.
+        $issuer = $this->config->string('oidc_issuer');
+        if ($issuer === '' || $this->config->string('oidc_client_id') === '') {
+            $this->add(self::WARN, 'Central login is not configured (oidc_issuer, oidc_client_id): nobody can log in');
+        } else {
+            $this->add(str_starts_with($issuer, 'https://') ? self::OK : self::FAIL, str_starts_with($issuer, 'https://')
+                ? "Central login: $issuer, client " . $this->config->string('oidc_client_id')
+                : "oidc_issuer must be an https:// URL, not $issuer");
+            if ($this->config->string('oidc_client_secret') === '') {
+                $this->add(self::FAIL, 'oidc_client_secret is empty: the login service will refuse the code exchange');
+            }
+            $https = (bool) ini_get('allow_url_fopen') && in_array('https', stream_get_wrappers(), true);
+            $this->add($https ? self::OK : self::FAIL, $https
+                ? 'PHP can make HTTPS requests (allow_url_fopen, https wrapper)'
+                : 'PHP cannot make HTTPS requests (allow_url_fopen off or no https wrapper): logins will fail');
+        }
+        $keyFile = $this->config->string('post_token_key');
+        $pem = $keyFile === '' ? false : @file_get_contents($keyFile);
+        $key = $pem === false ? false : @openssl_pkey_get_private($pem);
+        $details = $key === false ? [] : (openssl_pkey_get_details($key) ?: []);
+        if ($keyFile === '') {
+            $this->add(self::WARN, 'post_token_key is not set: posting is impossible');
+        } elseif ($key === false) {
+            $this->add(self::FAIL, "post_token_key $keyFile is not readable as a private key: posting will fail");
+        } elseif (($details['ec']['curve_name'] ?? '') !== 'prime256v1') {
+            $this->add(self::FAIL, "post_token_key $keyFile is not an EC P-256 key");
+        } else {
+            $mode = DIRECTORY_SEPARATOR === '/' ? fileperms($keyFile) & 0777 : 0400;
+            $this->add($mode & 0077 ? self::WARN : self::OK, $mode & 0077
+                ? sprintf('post_token_key %s is readable by others (mode %o): it lets its holder post as any web user', $keyFile, $mode)
+                : "post_token_key $keyFile is a private EC P-256 key");
+        }
+
         // Files.
         $var = $this->config->string('var_dir');
         if (!is_dir($var)) {

@@ -101,6 +101,7 @@ There is no web-posting test account yet. Positive posting tests come in phase 3
 - **Abuse protection:**
   - **Post limits:** the numbers above, per user.
   - **Login throttling per visitor IP, inside Newsstand.** All web logins reach the mail server's IMAP check from the same address (Roanoke). Without our own throttle, one attacker guessing passwords would slow every web login past nnrpd's 5-second authenticator limit.
+- **Changed on 2026-11-29 (Thiesi):** the reader returns only with the central login (step 6 of the account rework, Ory Hydra at login.networkxxiii.de). Newsstand is an OpenID Connect client and never sees passwords; posting uses 60-second ECDSA tokens that INN's loopback authenticator verifies with a public key (`src/Auth/PostToken.php`). The password form and the login-failure counters below are gone; sessions now keep the ID token (for logout) where the password was.
 - **As built (2026-11-12, configurable in the host config):**
   - The session cookie is `<id>.<key>`. The server keeps only a file named by a hash of the id, holding the password encrypted with the key. Sessions end after 2 hours idle or 24 hours after login, and cron prunes them.
   - Failed logins: 5 per visitor IP (IPv6: per /64) and 10 per account in 15 minutes. Further attempts get a 429 before INN is asked.

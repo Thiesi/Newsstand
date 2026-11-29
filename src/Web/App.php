@@ -19,6 +19,9 @@ use Newsstand\Nntp\OverviewEntry;
 use Newsstand\Nntp\ResponseCache;
 use Newsstand\Post\Composer;
 use Newsstand\Auth\LoginLog;
+use Newsstand\Auth\Oidc;
+use Newsstand\Auth\OidcException;
+use Newsstand\Auth\PostToken;
 use Newsstand\Post\PostLog;
 use Newsstand\Privacy\Obfuscator;
 use Newsstand\Text\Charset;
@@ -48,8 +51,6 @@ use Newsstand\Threads\Threader;
  */
 final class App
 {
-    private const LOGIN_FAILED = 'That address and password did not work, or your account does not have access to the website.';
-
     /** @var \Closure(): Client */
     private \Closure $connect;
     private ?Client $client = null;
@@ -62,16 +63,23 @@ final class App
     private readonly PostLog $postLog;
     private readonly LoginLog $loginLog;
     private ?Session $session = null;
+    /** @var \Closure(string, string, array<string, string>, ?string): array{status: int, body: string} */
+    private \Closure $http;
     private ?string $sessionCookie = null;
     private Request $request;
 
-    /** @param (\Closure(): Client)|null $connect for tests; defaults to the configured loopback listener */
+    /**
+     * @param (\Closure(): Client)|null $connect for tests; defaults to the configured loopback listener
+     * @param \Closure|null $http for tests; HTTPS to the central login service (see Oidc::streamHttp())
+     */
     public function __construct(
         private readonly Config $config,
         private readonly GroupCache $groups,
         ?\Closure $connect = null,
+        ?\Closure $http = null,
     ) {
         $this->connect = $connect ?? static fn (): Client => Client::connect($config);
+        $this->http = $http ?? Oidc::streamHttp();
         $this->obfuscator = Obfuscator::anonymous();
         $this->view = new View(dirname(__DIR__, 2) . '/templates', $this->obfuscator);
         $this->request = new Request('GET', '/');
@@ -120,7 +128,7 @@ final class App
         parse_str((string) parse_url($request->uri, PHP_URL_QUERY), $query);
         $q = static fn (string $k): string => is_string($query[$k] ?? null) ? $query[$k] : '';
 
-        $posts = ['/login', '/logout', '/post'];
+        $posts = ['/logout', '/post'];
         if ($method === 'POST' && !in_array($path, $posts, true)) {
             return $this->withHeaders(new Response(405, 'Method not allowed', ['Allow' => 'GET, HEAD', 'Content-Type' => 'text/plain; charset=utf-8']));
         }
@@ -130,10 +138,10 @@ final class App
 
         try {
             $response = match (true) {
-                $method === 'POST' && $path === '/login' => $this->loginSubmit($q('next')),
                 $method === 'POST' && $path === '/logout' => $this->logout(),
                 $method === 'POST' && $path === '/post' => $this->postSubmit(),
-                $path === '/login' => $this->loginForm($q('next')),
+                $path === '/login' => $this->loginStart($q('next')),
+                $path === '/login/callback' => $this->loginCallback($q('state'), $q('code'), $q('error')),
                 $path === '/post' => $this->compose($q('group'), $q('reply')),
                 (bool) preg_match('#^/g/([^/]+)/(\d{1,15})/raw$#D', $path, $m) => $this->raw($m[1], (int) $m[2]),
                 $path === '/' => $this->home(),
@@ -165,115 +173,149 @@ final class App
 
     // ---- login -------------------------------------------------------------------------------
 
-    private function loginForm(string $next, ?string $error = null, int $status = 200, string $user = ''): Response
+    /**
+     * Logging in happens at the central login service (OpenID Connect, authorization code with PKCE).
+     * State, nonce, PKCE verifier and the page to return to travel in a short-lived HttpOnly cookie; the
+     * callback only accepts a response that matches it.
+     */
+    private function loginStart(string $next): Response
     {
-        if ($this->session !== null && $error === null) {
+        if ($this->session !== null) {
             return Response::redirect(self::safeNext($next), 303);
         }
-        $token = rtrim(strtr(base64_encode(random_bytes(24)), '+/', '-_'), '=');
+        $oidc = $this->oidc();
+        if ($oidc === null) {
+            return $this->loginProblem('Logging in is not available yet.', 503);
+        }
+        $flow = ['s' => Oidc::random(), 'n' => Oidc::random(), 'v' => Oidc::random(), 'next' => self::safeNext($next)];
+        try {
+            $url = $oidc->authorizationUrl($flow['s'], $flow['n'], $flow['v']);
+        } catch (OidcException $e) {
+            error_log('Newsstand login: ' . $e->getMessage());
+            return $this->loginProblem('The login service is not answering right now. Please try again in a minute.', 503);
+        }
+        $r = Response::redirect($url, 303);
+        $r->headers['Cache-Control'] = 'no-store';
+        $cookie = rtrim(strtr(base64_encode((string) json_encode($flow)), '+/', '-_'), '=');
+        return $r->setCookie($this->loginCookieName(), $cookie, self::LOGIN_FLOW_SECONDS);
+    }
+
+    private const LOGIN_FLOW_SECONDS = 600;
+
+    private function loginCallback(string $state, string $code, string $error): Response
+    {
+        $req = $this->request;
+        $raw = (string) $req->cookie($this->loginCookieName());
+        $flow = json_decode((string) base64_decode(strtr($raw, '-_', '+/'), true), true);
+        $done = fn (Response $r): Response => $r->deleteCookie($this->loginCookieName());
+        if (!is_array($flow) || !is_string($flow['s'] ?? null) || !is_string($flow['n'] ?? null) || !is_string($flow['v'] ?? null)
+            || $state === '' || !hash_equals($flow['s'], $state)) {
+            return $done($this->loginProblem('The login took too long or was started in another window. Please try again.', 400));
+        }
+        $next = self::safeNext((string) ($flow['next'] ?? '/'));
+        if ($error !== '' || $code === '') {
+            // The user cancelled, or the account may not use the website (the login service refuses those).
+            $this->loginLog->record('', $req->ip, 'failed: ' . ($error !== '' ? mb_substr($error, 0, 40) : 'no code'));
+            return $done($this->loginProblem('You were not logged in. If your account should have access to the website, ask the administrators.', 403, $next));
+        }
+        $wait = $this->throttle->take('login-callback:' . Throttle::ipKey($req->ip), [600 => 20]);
+        if ($wait > 0) {
+            $this->loginLog->record('', $req->ip, 'throttled');
+            $r = $this->loginProblem('Too many login attempts. Please wait ' . self::minutes($wait) . ' before trying again.', 429, $next);
+            $r->headers['Retry-After'] = (string) $wait;
+            return $done($r);
+        }
+        $oidc = $this->oidc();
+        try {
+            if ($oidc === null) {
+                throw new OidcException('central login is not configured');
+            }
+            $result = $oidc->finish($code, $flow['v'], $flow['n']);
+            $user = $this->accountFrom($result['claims']);
+        } catch (OidcException $e) {
+            error_log('Newsstand login: ' . $e->getMessage());
+            $this->loginLog->record('', $req->ip, 'failed: ' . mb_substr($e->getMessage(), 0, 60));
+            return $done($this->loginProblem('Logging in did not work. Please try again.', 502, $next));
+        }
+        try {
+            [$cookieValue] = $this->sessions->create($user, $result['id_token']);
+        } catch (\RuntimeException $e) {
+            error_log('Newsstand login: cannot create a session: ' . $e->getMessage());
+            return $done($this->loginProblem('Logging in is not possible right now because of a problem on our side.', 500, $next));
+        }
+        $this->loginLog->record($user, $req->ip, 'ok');
+        return $done(Response::redirect($next, 303))->setCookie($this->sessionCookieName(), $cookieValue);
+    }
+
+    /**
+     * The account address from verified ID-token claims. The login service only lets accounts with the
+     * newsstand service through; when it also sends the service list, that is checked here as well.
+     *
+     * @param array<string, mixed> $claims
+     */
+    private function accountFrom(array $claims): string
+    {
+        $email = $claims['email'] ?? null;
+        if (!is_string($email) || strlen($email) > 254 || filter_var($email, FILTER_VALIDATE_EMAIL, FILTER_FLAG_EMAIL_UNICODE) === false) {
+            throw new OidcException('ID token has no usable email claim');
+        }
+        if (($claims['email_verified'] ?? true) !== true) {
+            throw new OidcException('email is not verified');
+        }
+        $claim = $this->config->string('oidc_services_claim');
+        if ($claim !== '' && isset($claims[$claim]) && !in_array('newsstand', (array) $claims[$claim], true)) {
+            throw new OidcException('account lacks the newsstand service');
+        }
+        return mb_strtolower($email);
+    }
+
+    private function loginProblem(string $message, int $status, string $next = '/'): Response
+    {
         $r = $this->page('login', [
             'title' => 'Log in',
-            'description' => 'Log in with your mailbox address to see full addresses and post.',
-            'next' => self::safeNext($next),
-            'token' => $token,
-            'error' => $error,
-            'user' => $user,
+            'description' => 'Log in with your NETWORK XXIII account.',
+            'error' => $message,
+            'next' => $next,
         ], $status);
         $r->headers['Cache-Control'] = 'no-store';
         $r->headers['X-Robots-Tag'] = 'noindex';
-        return $r->setCookie($this->loginCookieName(), $token, 3600);
+        return $r;
     }
 
-    private function loginSubmit(string $next): Response
+    /** The central login client, or null when it is not configured (development without a login service). */
+    private function oidc(): ?Oidc
     {
-        $req = $this->request;
-        $next = $req->field('next') !== '' ? $req->field('next') : $next;
-        // Account names are lower-case (PostfixAdmin), and the address becomes the post's From, which INN
-        // checks against the account: "Name@Example.de" must not turn into a From that INN rejects.
-        $user = mb_strtolower(trim($req->field('user')));
-        $password = $req->field('password');
-        $cookie = $req->cookie($this->loginCookieName());
-        $token = $req->field('token');
-        if (!$req->sameOrigin() || $cookie === null || $token === '' || !hash_equals($cookie, $token)) {
-            return $this->loginForm($next, 'The login form had expired. Please try again.', 403, $user);
+        $issuer = $this->config->string('oidc_issuer');
+        $client = $this->config->string('oidc_client_id');
+        if ($issuer === '' || $client === '') {
+            return null;
         }
-        if (strlen($user) > 254 || filter_var($user, FILTER_VALIDATE_EMAIL, FILTER_FLAG_EMAIL_UNICODE) === false) {
-            return $this->loginForm($next, 'Log in with your full mailbox address, like name@example.com.', 422, $user);
-        }
-        if ($password === '' || strlen($password) > 1024 || preg_match('/[\r\n\0]/', $password)) {
-            return $this->loginForm($next, self::LOGIN_FAILED, 422, $user);
-        }
-
-        $window = $this->config->int('login_failure_window');
-        $account = 'login-fail:account:' . mb_strtolower($user);
-        $keys = [
-            'login-fail:' . Throttle::ipKey($req->ip) => $this->config->int('login_failures_per_ip'),
-            $account => $this->config->int('login_failures_per_account'),
-        ];
-        // Reserve an attempt in every counter before asking INN (atomically, so parallel requests cannot
-        // all pass the check); the reservation is taken back unless the login fails.
-        $now = time();
-        $taken = [];
-        $wait = 0;
-        foreach ($keys as $key => $limit) {
-            $wait = $this->throttle->take($key, [$window => $limit], $now);
-            if ($wait > 0) {
-                break;
-            }
-            $taken[] = $key;
-        }
-        $release = function () use (&$taken, $now): void {
-            foreach ($taken as $key) {
-                $this->throttle->release($key, $now);
-            }
-            $taken = [];
-        };
-        if ($wait > 0) {
-            $release();
-            $this->loginLog->record($user, $req->ip, 'throttled');
-            $r = $this->loginForm($next, 'Too many failed logins. Please wait ' . self::minutes($wait) . ' before trying again.', 429, $user);
-            $r->headers['Retry-After'] = (string) $wait;
-            return $r;
-        }
-
-        try {
-            $ok = $this->client()->authinfo($user, $password);
-        } catch (BudgetExhausted $e) {
-            $release();
-            $r = $this->loginForm($next, 'The news server is busy right now. Please try again in a minute.', 503, $user);
-            $r->headers['Retry-After'] = (string) max(1, $e->retryAfter);
-            return $r;
-        } catch (NntpException $e) {
-            $release();
-            error_log('Newsstand login: NNTP error: ' . $e->getMessage());
-            return $this->loginForm($next, 'The news server is not answering right now. Please try again in a minute.', 503, $user);
-        }
-        if (!$ok) {
-            $this->loginLog->record($user, $req->ip, 'failed');
-            // INN gives the same 481 for a wrong password and for an account without web access.
-            return $this->loginForm($next, self::LOGIN_FAILED, 422, $user); // keeps the reservations
-        }
-
-        $release();
-        $this->throttle->clear($account);
-        try {
-            [$cookieValue] = $this->sessions->create($user, $password);
-        } catch (\RuntimeException $e) {
-            error_log('Newsstand login: cannot create a session: ' . $e->getMessage());
-            return $this->loginForm($next, 'Logging in is not possible right now because of a problem on our side.', 500, $user);
-        }
-        $this->loginLog->record($user, $req->ip, 'ok');
-        return Response::redirect(self::safeNext($next), 303)
-            ->setCookie($this->sessionCookieName(), $cookieValue)
-            ->deleteCookie($this->loginCookieName());
+        return new Oidc(
+            $issuer,
+            $client,
+            $this->config->string('oidc_client_secret'),
+            rtrim($this->config->string('site_url'), '/') . '/login/callback',
+            $this->config->string('var_dir') . '/oidc',
+            $this->http,
+        );
     }
 
     private function logout(): Response
     {
         $r = Response::redirect('/', 303);
         if ($this->session !== null && $this->request->sameOrigin() && $this->session->checkCsrf($this->request->field('csrf'))) {
+            $idToken = $this->session->idToken();
             $this->sessions->destroy($this->sessionCookie);
             $this->session = null;
+            // Also end the session at the central login service, which then sends the browser back here.
+            try {
+                $url = $this->oidc()?->logoutUrl($idToken, rtrim($this->config->string('site_url'), '/') . '/');
+                if ($url !== null) {
+                    $r = Response::redirect($url, 303);
+                }
+            } catch (OidcException $e) {
+                error_log('Newsstand logout: ' . $e->getMessage());
+            }
             $r->deleteCookie($this->sessionCookieName());
         }
         return $r;
@@ -337,7 +379,7 @@ final class App
     {
         $req = $this->request;
         if ($this->session === null) {
-            return $this->loginForm('/post?group=' . rawurlencode($req->field('group')), 'You were logged out, so nothing was posted. Please log in again.', 403);
+            return $this->loginProblem('You were logged out, so nothing was posted. Please log in again.', 403, '/post?group=' . rawurlencode($req->field('group')));
         }
         $form = [];
         foreach (['group', 'reply', 'newsgroups', 'followup_to', 'subject', 'body', 'name'] as $f) {
@@ -394,11 +436,14 @@ final class App
 
         try {
             $client = $this->client();
-            if (!$client->authinfo($this->session->user, $this->session->password())) {
+            $token = PostToken::sign($this->session->user, $this->config->string('post_token_key'));
+            if (!$client->authinfo($this->session->user, $token)) {
+                // INN checks the token and asks the central account check; a refusal means the account is
+                // disabled or no longer has web access.
                 $unreserve();
                 $this->sessions->destroy($this->sessionCookie);
                 $this->session = null;
-                $r = $this->composePage($form, ['form' => 'The news server no longer accepts your password, so nothing was posted. Copy your text, then log in again.'], [], 403);
+                $r = $this->composePage($form, ['form' => 'The news server did not accept your login, so nothing was posted. Your account may no longer have access to the website. Copy your text, then log in again.'], [], 403);
                 return $r->deleteCookie($this->sessionCookieName());
             }
             // Written before sending: a post must never reach INN without a trace in the log.
@@ -575,8 +620,9 @@ final class App
         if ($status !== null) {
             // Only this page runs JavaScript (status.js fetches /status/data/); the reader pages have none.
             $main = rtrim($this->config->string('main_site_url'), '/');
+            $login = $this->config->string('oidc_issuer') !== '' ? ' ' . self::origin($this->config->string('oidc_issuer')) : '';
             $r->headers['Content-Security-Policy'] = "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self' $main; "
-                . "font-src $main; img-src 'self' $main; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
+                . "font-src $main; img-src 'self' $main; form-action 'self'$login; base-uri 'none'; frame-ancestors 'none'";
         }
         return $r;
     }
@@ -864,12 +910,21 @@ final class App
         return $r;
     }
 
+    /** "https://login.example/" → "https://login.example" (for CSP source lists). */
+    private static function origin(string $url): string
+    {
+        $parts = parse_url($url);
+        return ($parts['scheme'] ?? 'https') . '://' . ($parts['host'] ?? '') . (isset($parts['port']) ? ':' . $parts['port'] : '');
+    }
+
     private function withHeaders(Response $r): Response
     {
         $main = rtrim($this->config->string('main_site_url'), '/');
+        // The logout form ends with a redirect to the central login service; form-action covers that redirect.
+        $login = $this->config->string('oidc_issuer') !== '' ? ' ' . self::origin($this->config->string('oidc_issuer')) : '';
         $r->headers += [
             'Content-Security-Policy' => "default-src 'none'; style-src 'self' $main; font-src $main; img-src 'self' $main; "
-                . "form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+                . "form-action 'self'$login; base-uri 'none'; frame-ancestors 'none'",
             'X-Content-Type-Options' => 'nosniff',
             'Referrer-Policy' => 'strict-origin-when-cross-origin',
             'X-Frame-Options' => 'DENY',

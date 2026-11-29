@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace Newsstand\Auth;
 
-/** A logged-in user's session. The password is only available while the cookie's key is at hand. */
+/**
+ * A logged-in user's session. The ID token from the central login (kept only as id_token_hint for
+ * logging out there too) is only readable while the cookie's key is at hand.
+ */
 final class Session
 {
     public function __construct(
@@ -13,14 +16,14 @@ final class Session
         public string $name,
         public readonly int $created,
         public int $seen,
-        #[\SensitiveParameter] private readonly string $password,
+        #[\SensitiveParameter] private readonly string $idToken,
     ) {
     }
 
-    /** The mailbox password, for AUTHINFO when posting. Never log or render it. */
-    public function password(): string
+    /** The ID token, for ending the central session at logout. Never log or render it. */
+    public function idToken(): string
     {
-        return $this->password;
+        return $this->idToken;
     }
 
     public function checkCsrf(string $token): bool

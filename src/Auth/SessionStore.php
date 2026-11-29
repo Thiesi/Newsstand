@@ -5,11 +5,12 @@ declare(strict_types=1);
 namespace Newsstand\Auth;
 
 /**
- * File-based sessions whose stored password is useless without the visitor's cookie.
+ * File-based sessions whose stored ID token is useless without the visitor's cookie.
  *
  * The cookie holds two random values, "<id>.<key>". The server keeps one file per session, named by a
- * hash of the id, with the password encrypted under AES-256-GCM with the key. The key is never written
- * on the server, so a copied session directory reveals the user names but no passwords.
+ * hash of the id, with the ID token (from the central login) encrypted under AES-256-GCM with the key.
+ * The key is never written on the server, so a copied session directory reveals the addresses but no
+ * tokens. No password ever reaches Newsstand.
  *
  * Sessions end after `idle` seconds without a request or `lifetime` seconds after login.
  */
@@ -25,12 +26,12 @@ final class SessionStore
     }
 
     /** @return array{0: string, 1: Session} the cookie value and the new session */
-    public function create(string $user, #[\SensitiveParameter] string $password, string $name = '', ?int $now = null): array
+    public function create(string $user, #[\SensitiveParameter] string $idToken, string $name = '', ?int $now = null): array
     {
         $now ??= time();
         $id = random_bytes(18);
         $key = random_bytes(32);
-        $session = new Session($user, self::b64(random_bytes(24)), $name, $now, $now, $password);
+        $session = new Session($user, self::b64(random_bytes(24)), $name, $now, $now, $idToken);
         $this->write($id, $key, $session);
         return [self::b64($id) . '.' . self::b64($key), $session];
     }
@@ -54,7 +55,7 @@ final class SessionStore
             @unlink($file);
             return null;
         }
-        $password = openssl_decrypt(
+        $idToken = openssl_decrypt(
             (string) base64_decode((string) $data['ct'], true),
             self::CIPHER,
             $key,
@@ -63,10 +64,10 @@ final class SessionStore
             (string) base64_decode((string) $data['tag'], true),
             basename($file),
         );
-        if (!is_string($password)) {
+        if (!is_string($idToken)) {
             return null; // wrong key: someone else's id with a made-up key
         }
-        $session = new Session((string) $data['user'], (string) $data['csrf'], (string) ($data['name'] ?? ''), (int) $data['created'], (int) $data['seen'], $password);
+        $session = new Session((string) $data['user'], (string) $data['csrf'], (string) ($data['name'] ?? ''), (int) $data['created'], (int) $data['seen'], $idToken);
         if ($now - $session->seen >= 60) {
             // Refresh the idle timer, at most once a minute to keep writes down. Only while the file still
             // exists: a logout in a parallel request must not be undone by this write.
@@ -121,7 +122,7 @@ final class SessionStore
         $file = $this->file($id);
         $iv = random_bytes(12);
         $tag = '';
-        $ct = openssl_encrypt($session->password(), self::CIPHER, $key, OPENSSL_RAW_DATA, $iv, $tag, basename($file));
+        $ct = openssl_encrypt($session->idToken(), self::CIPHER, $key, OPENSSL_RAW_DATA, $iv, $tag, basename($file));
         if (!is_string($ct)) {
             throw new \RuntimeException('Encryption failed');
         }
