@@ -7,7 +7,7 @@ $count = max(0, $info['high'] - $info['low'] + 1);
 ?>
 <section class="wrap page-head">
   <nav class="crumbs" aria-label="Breadcrumbs">
-    <a href="/">All</a>
+    <a href="/browse">All</a>
     <?php foreach (array_slice($parts, 0, -1) as $i => $part): ?>
       <span aria-hidden="true">›</span>
       <a href="<?= $h(Html::browseUrl(implode('.', array_slice($parts, 0, $i + 1)))) ?>"><?= $h($part) ?></a>

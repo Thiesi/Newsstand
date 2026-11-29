@@ -6,7 +6,7 @@ $err = static fn (string $f): string => isset($errors[$f]) ? ' aria-invalid="tru
 ?>
 <section class="wrap page-head form-page">
   <nav class="crumbs" aria-label="Breadcrumbs">
-    <a href="/">All</a> <span aria-hidden="true">›</span>
+    <a href="/browse">All</a> <span aria-hidden="true">›</span>
     <?php if (\Newsstand\Nntp\GroupName::isValid($form['group'])): ?>
       <a href="<?= $h(Html::groupUrl($form['group'])) ?>"><?= $h($form['group']) ?></a> <span aria-hidden="true">›</span>
     <?php endif ?>

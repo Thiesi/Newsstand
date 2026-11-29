@@ -104,10 +104,19 @@ the configured server: it is rationed to about 10 connections a minute.
 
 ## Status page
 
-`status/` is a separate, static page: the public status and peering page of the news server
-(feeds, traffic, spool, spam filter, filter log, peering policy and INN examples). For now it is the
-whole of News.NetWorkXXIII.de. The vhost's DocumentRoot points at `status/`, and the reader is offline
-until its account system has been reworked. After that, the reader joins this page.
+`status/` is the public status and peering page of the news server (feeds, traffic, spool, spam
+filter, filter log, peering policy and INN examples). It works two ways:
+
+- **Static, while the reader is offline:** the vhost's DocumentRoot points at `status/`.
+- **As the reader's front page:** with the DocumentRoot at `public/`, the app serves `/` as
+  `status/index.html` with a "Read in the browser" section (search, largest hierarchies, most active
+  groups) after its heading, and serves `/status.css` and `/status.js` from `status/`. The sentence
+  saying the reader is offline is replaced there. Only this page gets `script-src 'self'` and
+  `connect-src 'self'`; every other page keeps a CSP without scripts. The group list is at `/browse`.
+  `tests/FrontPageTest.php` fails if `status/index.html` loses the markers the app splits it on.
+
+The Apache `Alias` for `/status/data/` stays in both setups. In development, set `status_data_dir` in
+`config.local.php` (for example to `tests/fixtures/status`) and the app serves that path itself.
 
 - **Files:** `index.html`, `status.css` and `status.js`. Header, tokens and fonts come from
   `https://NetWorkXXIII.de/site.css`, as on the reader pages. No build step and no dependencies.

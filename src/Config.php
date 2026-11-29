@@ -65,6 +65,8 @@ final class Config
             'max_crosspost' => 3,
             // Where users change their password and app passwords (PostfixAdmin's user portal). Empty: no link.
             'account_portal_url' => '',
+            // Development only: serve /status/data/ from this directory (on the server, Apache does it).
+            'status_data_dir' => '',
         ];
         return new self($values + $defaults);
     }

@@ -13,8 +13,12 @@ $main = rtrim($mainSite, '/');
 <link rel="icon" href="<?= $h($main) ?>/networkxxiii-23.svg" type="image/svg+xml">
 <link rel="stylesheet" href="<?= $h($main) ?>/site.css">
 <link rel="stylesheet" href="/app.css">
+<?php if ($statusAssets ?? false): ?>
+<link rel="stylesheet" href="/status.css">
+<script src="/status.js" defer></script>
+<?php endif ?>
 </head>
-<body>
+<body<?= ($statusAssets ?? false) ? ' data-src="/status/data/"' : '' ?>>
 <a class="skip-content" href="#main">Skip to content</a>
 <header class="top">
   <div class="wrap">
@@ -22,8 +26,10 @@ $main = rtrim($mainSite, '/');
       <img src="<?= $h($main) ?>/networkxxiii-landscape.svg" alt="NETWORK XXIII" width="150" height="48">
     </a>
     <nav class="main news-nav" aria-label="News">
-      <a href="/">Newsgroups</a>
+      <a href="/browse">Groups</a>
       <a href="/search">Search</a>
+      <a href="/#status">Status</a>
+      <a href="/#peering">Peering</a>
     </nav>
     <div class="account">
       <?php if (($currentUser ?? null) !== null): ?>

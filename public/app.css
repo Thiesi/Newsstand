@@ -106,5 +106,7 @@ nav.main.news-nav a { display: inline-flex; align-items: center; min-height: 44p
   /* Brand and section links on the first row, the account bar on its own row below. */
   header.top .account { grid-column: 1 / -1; justify-content: space-between; }
   header.top .account .who { flex: 1; min-width: 0; }
+  /* On the front page status.css keeps its three links on one line; the reader has four, so let them wrap. */
+  body[data-src] nav.main.news-nav { flex-wrap: wrap; justify-content: flex-start; }
   .actions .btn { flex: 1 1 auto; text-align: center; }
 }

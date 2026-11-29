@@ -18,7 +18,7 @@ $rows = [
 ?>
 <article class="wrap narrow-article">
   <nav class="crumbs" aria-label="Breadcrumbs">
-    <a href="/">All</a> <span aria-hidden="true">›</span>
+    <a href="/browse">All</a> <span aria-hidden="true">›</span>
     <a href="<?= $h(Html::groupUrl($group)) ?>"><?= $h($group) ?></a> <span aria-hidden="true">›</span>
     <span aria-current="page" class="num">Article <?= $h($number) ?></span>
   </nav>

@@ -137,6 +137,8 @@ final class App
                 $path === '/post' => $this->compose($q('group'), $q('reply')),
                 (bool) preg_match('#^/g/([^/]+)/(\d{1,15})/raw$#D', $path, $m) => $this->raw($m[1], (int) $m[2]),
                 $path === '/' => $this->home(),
+                $path === '/status.css' || $path === '/status.js' => $this->statusAsset(substr($path, 1)),
+                str_starts_with($path, '/status/data/') => $this->statusData(substr($path, strlen('/status/data/'))),
                 $path === '/browse' => $this->browse('', $query),
                 (bool) preg_match('#^/browse/([^/]+)$#D', $path, $m) => $this->browse($m[1], $query),
                 $path === '/search' => $this->search(is_string($query['q'] ?? null) ? $query['q'] : ''),
@@ -549,11 +551,20 @@ final class App
         return new Response(200, $text, ['Content-Type' => 'text/plain; charset=utf-8', 'X-Robots-Tag' => 'noindex']);
     }
 
+    /**
+     * The front page: the public status page (status/index.html, maintained as a static page) with the
+     * reader's entry section placed after its heading. The status files are read from status/ as they
+     * are, so the same files keep working as a static site while the reader is offline.
+     */
     private function home(): Response
     {
-        return $this->page('home', [
-            'title' => 'Usenet',
-            'description' => 'Read Usenet in your browser: all newsgroups on the NETWORK XXIII news server.',
+        $status = $this->statusParts();
+        $r = $this->page('home', [
+            'title' => 'Usenet: read, status and peering',
+            'description' => 'Read Usenet in your browser, and see how the NETWORK XXIII news server is doing: feeds, traffic, spool, spam filter and peering.',
+            'statusHead' => $status[0] ?? null,
+            'statusRest' => $status[1] ?? null,
+            'statusAssets' => $status !== null,
             'built' => $this->groups->exists(),
             'meta' => $this->groups->meta(),
             'top' => LevelPager::largest($this->groups->children(''), 30),
@@ -561,6 +572,64 @@ final class App
             'active' => $this->groups->mostActive(12),
             'cache' => $this->groups,
         ]);
+        if ($status !== null) {
+            // Only this page runs JavaScript (status.js fetches /status/data/); the reader pages have none.
+            $main = rtrim($this->config->string('main_site_url'), '/');
+            $r->headers['Content-Security-Policy'] = "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self' $main; "
+                . "font-src $main; img-src 'self' $main; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
+        }
+        return $r;
+    }
+
+    /** Text in status/index.html that only fits while the reader is offline, and what replaces it here. */
+    private const STATUS_OFFLINE_TEXT = 'The web reader is back in the shipyard for now.';
+    private const STATUS_ONLINE_TEXT = 'Or read right here in your browser, no account needed.';
+
+    /**
+     * status/index.html split where the reader section goes: the page heading, and the rest of <main>.
+     * Null (and an error log line) when the file or its markers are missing.
+     *
+     * @return array{0: string, 1: string}|null
+     */
+    private function statusParts(): ?array
+    {
+        $html = @file_get_contents(dirname(__DIR__, 2) . '/status/index.html');
+        $open = '<main id="main">';
+        $start = $html === false ? false : strpos($html, $open);
+        $end = $start === false ? false : strpos($html, '</main>', $start);
+        $split = $start === false ? false : strpos($html, '<section class="wrap" id="status"', $start);
+        if ($start === false || $end === false || $split === false || $split > $end) {
+            error_log('Newsstand: status/index.html is missing or has changed shape; showing the front page without it');
+            return null;
+        }
+        $from = $start + strlen($open);
+        $head = str_replace(self::STATUS_OFFLINE_TEXT, self::STATUS_ONLINE_TEXT, substr($html, $from, $split - $from));
+        return [trim($head), trim(substr($html, $split, $end - $split))];
+    }
+
+    private function statusAsset(string $name): Response
+    {
+        $body = @file_get_contents(dirname(__DIR__, 2) . '/status/' . $name);
+        if ($body === false) {
+            return $this->error(404, 'Not found', 'There is nothing on this frequency.');
+        }
+        $type = str_ends_with($name, '.css') ? 'text/css' : 'text/javascript';
+        return new Response(200, $body, ['Content-Type' => "$type; charset=utf-8", 'Cache-Control' => 'public, max-age=3600']);
+    }
+
+    /**
+     * /status/data/ for development. On the server, Apache serves that path from the exporter's output
+     * (an Alias, which wins over the fallback to index.php), so status_data_dir stays empty there.
+     */
+    private function statusData(string $name): Response
+    {
+        $dir = $this->config->string('status_data_dir');
+        $file = $dir . '/' . $name;
+        if ($dir === '' || !preg_match('/^[a-z0-9_-]+(\.[a-z0-9_-]+)*\.(json|txt)$/D', $name) || !is_file($file)) {
+            return $this->error(404, 'Not found', 'There is nothing on this frequency.');
+        }
+        $type = str_ends_with($name, '.json') ? 'application/json' : 'text/plain';
+        return new Response(200, (string) file_get_contents($file), ['Content-Type' => "$type; charset=utf-8", 'Cache-Control' => 'no-store']);
     }
 
     /** @param array<string, mixed> $query */

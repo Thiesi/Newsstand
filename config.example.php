@@ -39,4 +39,7 @@ return [
     'max_crosspost' => 3,
     // Where users change their password and app passwords (PostfixAdmin's user portal). Empty: no link.
     'account_portal_url' => '',
+    // Development only: serve /status/data/ from this directory, e.g. __DIR__ . '/tests/fixtures/status'.
+    // On the server, leave it empty: Apache serves /status/data/ with an Alias to the exporter's output.
+    'status_data_dir' => '',
 ];

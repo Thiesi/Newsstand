@@ -1,0 +1,71 @@
+<?php
+
+declare(strict_types=1);
+
+// The front page is status/index.html with the reader section added (PostingWorld is in PostingTest.php).
+
+test('front page: status page heading, then the reader section, then the status blocks', function () {
+    $r = (new PostingWorld())->get('/');
+    eq(200, $r->status);
+    $b = $r->body;
+    $title = strpos($b, '<h1 id="title">News.NetWorkXXIII.de</h1>');
+    $read = strpos($b, 'id="read"');
+    $status = strpos($b, 'id="status"');
+    $peering = strpos($b, 'id="peering"');
+    ok($title !== false && $read !== false && $status !== false && $peering !== false, 'all parts present');
+    ok($title < $read && $read < $status && $status < $peering, 'in order');
+    ok(!str_contains($b, 'back in the shipyard'), 'the offline sentence is replaced');
+    ok(str_contains($b, 'Or read right here in your browser'), 'by the online one');
+    ok(str_contains($b, 'action="/search"') && str_contains($b, 'href="/browse"'), 'search and browse');
+    eq(1, substr_count($b, '<main id="main">'), 'one main');
+    eq(1, substr_count($b, '<footer>'), 'one footer (the reader layout)');
+    ok(str_contains($b, '<body data-src="/status/data/">') && str_contains($b, '<script src="/status.js" defer></script>'), 'status.js and its data path');
+});
+
+test('front page: only it may run scripts and fetch; reader pages keep a script-free CSP', function () {
+    $w = new PostingWorld();
+    $csp = $w->get('/')->headers['Content-Security-Policy'];
+    ok(str_contains($csp, "script-src 'self'") && str_contains($csp, "connect-src 'self'"), $csp);
+    ok(!str_contains($csp, 'unsafe'), 'no unsafe-inline or unsafe-eval');
+    foreach (['/browse', '/search', '/g/de.test', '/login'] as $path) {
+        $other = $w->get($path)->headers['Content-Security-Policy'];
+        ok(!str_contains($other, 'script-src') && !str_contains($other, 'connect-src'), "$path: $other");
+    }
+});
+
+test('front page: status.css and status.js are served from status/, data only when configured', function () {
+    $w = new PostingWorld();
+    $css = $w->get('/status.css');
+    eq(200, $css->status);
+    eq('text/css; charset=utf-8', $css->headers['Content-Type']);
+    eq((string) file_get_contents(dirname(__DIR__) . '/status/status.css'), $css->body);
+    eq('text/javascript; charset=utf-8', $w->get('/status.js')->headers['Content-Type']);
+    eq(404, $w->get('/status/data/usenet.json')->status, 'no data path configured (Apache serves it on the server)');
+
+    $w = new PostingWorld(['status_data_dir' => dirname(__DIR__) . '/tests/fixtures/status']);
+    $json = $w->get('/status/data/usenet.json');
+    eq(200, $json->status);
+    eq('application/json; charset=utf-8', $json->headers['Content-Type']);
+    ok(is_array(json_decode($json->body, true)), 'valid JSON');
+    eq(200, $w->get('/status/data/inn_status.txt')->status);
+    foreach (['../config.local.php', '..%2Fsrc%2FConfig.php', 'usenet.php', '.json', 'a/b.json'] as $bad) {
+        eq(404, $w->get('/status/data/' . $bad)->status, $bad);
+    }
+});
+
+test('front page: the reader links point at /browse, not at the status page', function () {
+    $w = new PostingWorld();
+    ok(str_contains($w->get('/g/de.test')->body, '<a href="/browse">All</a>'), 'group breadcrumb');
+    ok(str_contains($w->get('/g/de.test/7')->body, '<a href="/browse">All</a>'), 'article breadcrumb');
+    ok(str_contains($w->get('/nowhere')->body, 'href="/browse">Go to the newsgroup list'), 'error page');
+    $nav = $w->get('/browse')->body;
+    ok(str_contains($nav, '<a href="/browse">Groups</a>') && str_contains($nav, '<a href="/#status">Status</a>'), 'navigation');
+});
+
+test('front page: status/index.html still has the markers the front page splits on', function () {
+    // If this fails, status/index.html changed shape: adjust App::statusParts() together with it.
+    $html = (string) file_get_contents(dirname(__DIR__) . '/status/index.html');
+    ok(str_contains($html, '<main id="main">') && str_contains($html, '</main>'), 'main');
+    ok(str_contains($html, '<section class="wrap" id="status"'), 'status section');
+    ok(str_contains($html, 'The web reader is back in the shipyard for now.'), 'the offline sentence (replaced on the front page)');
+});

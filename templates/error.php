@@ -3,5 +3,5 @@
   <div class="eyebrow num">Error <?= $h($status) ?></div>
   <h1><?= $h($title) ?></h1>
   <p class="lead"><?= $h($message) ?></p>
-  <p><a class="btn" href="/">Go to the newsgroup list</a></p>
+  <p><a class="btn" href="/browse">Go to the newsgroup list</a></p>
 </section>

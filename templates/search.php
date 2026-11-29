@@ -11,7 +11,7 @@ use Newsstand\Web\Html;
 <?php if (!$built): ?>
   <p class="muted">The group list has not been built yet, so search is not available.</p>
 <?php elseif ($q !== '' && $total === 0): ?>
-  <p>No groups match <strong><?= $h($q) ?></strong>. Try fewer or shorter words, or <a href="/">browse the hierarchies</a>.</p>
+  <p>No groups match <strong><?= $h($q) ?></strong>. Try fewer or shorter words, or <a href="/browse">browse the hierarchies</a>.</p>
 <?php elseif ($q !== ''): ?>
   <p class="muted num"><?= $h(Html::number($total)) ?> <?= $total === 1 ? 'group matches' : 'groups match' ?><?= $total > count($results) ? ', showing the best ' . $h(count($results)) : '' ?>.</p>
   <ul class="nodes">

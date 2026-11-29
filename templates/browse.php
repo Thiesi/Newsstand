@@ -9,7 +9,7 @@ $total = count($pager->children);
 ?>
 <section class="wrap page-head">
   <nav class="crumbs" aria-label="Breadcrumbs">
-    <a href="/">Start</a>
+    <a href="/">News</a>
     <span aria-hidden="true">›</span>
     <?php if ($parts === []): ?><span aria-current="page">All hierarchies</span><?php else: ?><a href="/browse">All</a><?php endif ?>
     <?php foreach ($parts as $i => $part): $p = implode('.', array_slice($parts, 0, $i + 1)); ?>
