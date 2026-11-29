@@ -19,9 +19,10 @@ test('post token: signed for the address, verifiable with the public key only', 
     $token = PostToken::sign('Me@Example.com', $keyFile, 1_800_000_000);
     ok(str_starts_with($token, 'nxt1.') && substr_count($token, '.') === 2, $token);
     ok(preg_match('/^nxt1\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/D', $token) === 1, 'base64url, no padding');
-    ok(strlen($token) < 512, 'fits in an AUTHINFO line');
     $data = PostToken::verify($token, 'me@example.com', $public, 1_800_000_010);
-    eq('me@example.com', $data['sub'] ?? null);
+    ok(is_array($data), 'verifies for the lowercased address');
+    ok(PostToken::verify($token, 'ME@example.COM', $public, 1_800_000_010) !== null, 'A-Z case of the user does not matter');
+    ok(!array_key_exists('sub', $data), 'the address is signed, not sent');
     eq(1_800_000_060, $data['exp']);
     eq('newsstand', $data['svc']);
     ok(PostToken::sign('me@example.com', $keyFile) !== PostToken::sign('me@example.com', $keyFile), 'unique jti per token');
@@ -36,9 +37,25 @@ test('post token: wrong user, expired, tampered or foreign-key tokens fail', fun
     eq(null, PostToken::verify($t, 'me@example.com', $public, 1_799_999_960), 'issued in the future');
     eq(null, PostToken::verify($t, 'me@example.com', $otherPublic, 1_800_000_000), 'other key');
     [$p, $payload, $sig] = explode('.', $t);
-    $forged = rtrim(strtr(base64_encode(str_replace('me@example.com', 'ad@example.com', base64_decode(strtr($payload, '-_', '+/')))), '+/', '-_'), '=');
-    eq(null, PostToken::verify("$p.$forged.$sig", 'ad@example.com', $public, 1_800_000_000), 'payload changed');
+    $forged = rtrim(strtr(base64_encode(str_replace('"exp":1800000060', '"exp":1800000099', base64_decode(strtr($payload, '-_', '+/')))), '+/', '-_'), '=');
+    ok($forged !== $payload, 'forgery changed the payload');
+    eq(null, PostToken::verify("$p.$forged.$sig", 'me@example.com', $public, 1_800_000_000), 'payload changed');
     eq(null, PostToken::verify('nxt2.' . substr($t, 5), 'me@example.com', $public, 1_800_000_000), 'wrong prefix');
+});
+
+test('post token: fits through nnrpd (255 characters of AUTHINFO PASS) even for the longest address', function () {
+    [$keyFile, $public] = postTokenKeys();
+    // 64 + 1 + 189 = 254 characters, the longest address allowed.
+    $address = str_repeat('a', 64) . '@' . str_repeat('b', 63) . '.' . str_repeat('c', 63) . '.' . str_repeat('d', 57) . '.org';
+    eq(254, strlen($address));
+    $longest = 0;
+    for ($i = 0; $i < 20; $i++) {  // DER signatures vary between 70 and 72 bytes
+        $t = PostToken::sign($address, $keyFile, 4_000_000_000);
+        $longest = max($longest, strlen($t));
+        ok(PostToken::verify($t, $address, $public, 4_000_000_000) !== null, 'verifies');
+    }
+    ok($longest <= 250, "at most 250 characters, got $longest");
+    eq(null, PostToken::verify(PostToken::PREFIX . str_repeat('A', 300), $address, $public), 'overlong tokens are refused');
 });
 
 test('post token: an unusable key is an error, not an unsigned token', function () {
