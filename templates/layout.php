@@ -31,7 +31,7 @@ $main = rtrim($mainSite, '/');
       <a href="/#status">Status</a>
       <a href="/#peering">Peering</a>
     </nav>
-    <div class="account">
+    <div class="account<?= ($currentUser ?? null) !== null ? ' logged-in' : '' ?>">
       <?php if (($currentUser ?? null) !== null): ?>
         <span class="who small" title="Logged in"><?= $h($currentUser) ?></span>
         <?php if (($accountPortal ?? '') !== ''): ?>
