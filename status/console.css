@@ -7,6 +7,7 @@
 
 /* Backdrop: scanlines, a red glow at the top, a faint 48 px grid in the steel accent. */
 body {
+  min-height: 100vh; min-height: 100dvh;  /* so the backdrop reaches the bottom of short pages */
   background:
     repeating-linear-gradient(0deg, rgba(0, 0, 0, .22) 0 1px, transparent 1px 3px),
     radial-gradient(1400px 560px at 50% 0, rgba(205, 33, 39, .10) 0%, transparent 70%),

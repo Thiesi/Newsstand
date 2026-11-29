@@ -36,7 +36,7 @@ nav.main.news-nav a { display: inline-flex; align-items: center; min-height: 44p
 .node { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--line); }
 .node-main { min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
 .node-name { font-family: var(--mono); font-size: 15px; display: inline-flex; align-items: center; min-height: 44px; overflow-wrap: anywhere; }
-.node .desc { flex-basis: 100%; margin: -6px 0 4px; font-size: 14px; color: var(--muted); }
+.node .desc { flex-basis: 100%; min-width: 0; margin: -6px 0 4px; font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
 .node .also { flex-basis: 100%; font-size: 13px; margin-top: -6px; min-height: 32px; display: inline-flex; align-items: center; }
 .node-meta { display: flex; flex-direction: column; align-items: flex-end; justify-content: center; text-align: right; white-space: nowrap; }
 .node-meta .new, .active-list .new { color: var(--ok); }
