@@ -8,7 +8,7 @@ test('front page: status page heading, then the reader section, then the status 
     $r = (new PostingWorld())->get('/');
     eq(200, $r->status);
     $b = $r->body;
-    $title = strpos($b, '<h1 id="title">News.NetWorkXXIII.de</h1>');
+    $title = strpos($b, '<h1 id="title">News.<wbr>NetWorkXXIII.de</h1>');
     $read = strpos($b, 'id="read"');
     $status = strpos($b, 'id="status"');
     $peering = strpos($b, 'id="peering"');

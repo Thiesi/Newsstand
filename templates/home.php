@@ -15,7 +15,7 @@ use Newsstand\Web\Html;
 <?php else: ?>
 <section class="wrap page-head">
   <div class="eyebrow">Channel 4 · Usenet</div>
-  <h1>News.NetWorkXXIII.de</h1>
+  <h1>News.<wbr>NetWorkXXIII.de</h1>
   <p class="lead">Read Usenet in your browser, no account needed.</p>
 </section>
 <?php endif ?>
