@@ -1,5 +1,5 @@
 <?php /** @var callable $h @var string $next @var string $error @var string $mainSite */ ?>
-<section class="wrap page-head form-page">
+<section class="wrap page-head form-page console narrow">
   <div class="eyebrow">Log in</div>
   <h1>Log in to post</h1>
   <p class="form-error" role="alert"><?= $h($error) ?></p>

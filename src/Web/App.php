@@ -145,7 +145,7 @@ final class App
                 $path === '/post' => $this->compose($q('group'), $q('reply')),
                 (bool) preg_match('#^/g/([^/]+)/(\d{1,15})/raw$#D', $path, $m) => $this->raw($m[1], (int) $m[2]),
                 $path === '/' => $this->home(),
-                $path === '/status.css' || $path === '/status.js' => $this->statusAsset(substr($path, 1)),
+                in_array($path, ['/status.css', '/status.js', '/console.css'], true) => $this->statusAsset(substr($path, 1)),
                 str_starts_with($path, '/status/data/') => $this->statusData(substr($path, strlen('/status/data/'))),
                 $path === '/browse' => $this->browse('', $query),
                 (bool) preg_match('#^/browse/([^/]+)$#D', $path, $m) => $this->browse($m[1], $query),
@@ -645,7 +645,7 @@ final class App
         $open = '<main id="main">';
         $start = $html === false ? false : strpos($html, $open);
         $end = $start === false ? false : strpos($html, '</main>', $start);
-        $split = $start === false ? false : strpos($html, '<section class="wrap" id="status"', $start);
+        $split = $start === false ? false : strpos($html, '<section class="wrap console" id="status"', $start);
         if ($start === false || $end === false || $split === false || $split > $end) {
             error_log('Newsstand: status/index.html is missing or has changed shape; showing the front page without it');
             return null;
@@ -653,6 +653,16 @@ final class App
         $from = $start + strlen($open);
         $head = str_replace(self::STATUS_OFFLINE_TEXT, self::STATUS_ONLINE_TEXT, substr($html, $from, $split - $from));
         return [trim($head), trim(substr($html, $split, $end - $split))];
+    }
+
+    private static function assetVersion(): string
+    {
+        $root = dirname(__DIR__, 2);
+        $stamp = '';
+        foreach (['public/app.css', 'status/status.css', 'status/status.js', 'status/console.css'] as $file) {
+            $stamp .= (string) @filemtime("$root/$file") . (string) @filesize("$root/$file") . ',';
+        }
+        return substr(hash('sha256', $stamp), 0, 10);
     }
 
     private function statusAsset(string $name): Response
@@ -897,6 +907,8 @@ final class App
             'accountPortal' => $this->config->string('account_portal_url'),
             'csrf' => $this->session?->csrf,
             'loginNext' => self::safeNext((string) parse_url($this->request->uri, PHP_URL_PATH)),
+            // Appended to stylesheet and script URLs so a deploy is not hidden behind an hour of caching.
+            'assetVersion' => self::assetVersion(),
         ];
         $headers = ['Content-Type' => 'text/html; charset=utf-8'];
         if (isset($vars['staleAge'])) {

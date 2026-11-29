@@ -16,7 +16,7 @@ $rows = [
     'Message-ID' => $hd->get('Message-ID'),
 ];
 ?>
-<article class="wrap narrow-article">
+<article class="wrap console narrow-article">
   <nav class="crumbs" aria-label="Breadcrumbs">
     <a href="/browse">All</a> <span aria-hidden="true">›</span>
     <a href="<?= $h(Html::groupUrl($group)) ?>"><?= $h($group) ?></a> <span aria-hidden="true">›</span>

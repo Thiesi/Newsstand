@@ -13,11 +13,13 @@ $main = rtrim($mainSite, '/');
 <meta name="darkreader-lock">
 <link rel="icon" href="<?= $h($main) ?>/networkxxiii-23.svg" type="image/svg+xml">
 <link rel="stylesheet" href="<?= $h($main) ?>/site.css">
-<link rel="stylesheet" href="/app.css">
+<?php $v = '?v=' . $h($assetVersion ?? ''); ?>
+<link rel="stylesheet" href="/app.css<?= $v ?>">
 <?php if ($statusAssets ?? false): ?>
-<link rel="stylesheet" href="/status.css">
-<script src="/status.js" defer></script>
+<link rel="stylesheet" href="/status.css<?= $v ?>">
+<script src="/status.js<?= $v ?>" defer></script>
 <?php endif ?>
+<link rel="stylesheet" href="/console.css<?= $v ?>">
 </head>
 <body<?= ($statusAssets ?? false) ? ' data-src="/status/data/"' : '' ?>>
 <a class="skip-content" href="#main">Skip to content</a>

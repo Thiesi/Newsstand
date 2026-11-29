@@ -27,7 +27,7 @@ $count = max(0, $info['high'] - $info['low'] + 1);
   <?php endif ?>
 </section>
 
-<section class="wrap" aria-label="Threads">
+<section class="wrap console" aria-label="Threads">
 <?php if ($threads === []): ?>
   <p class="muted">Dead air. There are no articles in this range.</p>
 <?php else: ?>

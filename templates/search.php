@@ -7,7 +7,7 @@ use Newsstand\Web\Html;
   <h1>Search groups</h1>
   <?= $view->render('partials/search-form', ['q' => $q]) ?>
 </section>
-<section class="wrap" aria-live="polite">
+<section class="wrap<?= $q !== '' || !$built ? ' console' : '' ?>" aria-live="polite">
 <?php if (!$built): ?>
   <p class="muted">The group list has not been built yet, so search is not available.</p>
 <?php elseif ($q !== '' && $total === 0): ?>

@@ -4,7 +4,7 @@ use Newsstand\Web\Html;
 $isReply = $form['reply'] !== '';
 $err = static fn (string $f): string => isset($errors[$f]) ? ' aria-invalid="true" aria-describedby="err-' . $f . '"' : '';
 ?>
-<section class="wrap page-head form-page">
+<section class="wrap page-head form-page console">
   <nav class="crumbs" aria-label="Breadcrumbs">
     <a href="/browse">All</a> <span aria-hidden="true">›</span>
     <?php if (\Newsstand\Nntp\GroupName::isValid($form['group'])): ?>

@@ -2,7 +2,7 @@
 use Newsstand\Web\Html;
 /** @var callable $h @var list<string> $groups @var list<string> $moderated */
 ?>
-<section class="wrap page-head">
+<section class="wrap page-head console narrow">
   <div class="eyebrow">On air</div>
   <h1>Your article was sent</h1>
   <?php if ($moderated !== []): ?>

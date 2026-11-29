@@ -20,7 +20,7 @@ use Newsstand\Web\Html;
 </section>
 <?php endif ?>
 
-<section class="wrap" id="read" aria-labelledby="read-title">
+<section class="wrap console" id="read" aria-labelledby="read-title">
   <h2 class="section-title" id="read-title">Read in the browser</h2>
   <p class="lead">All <?= $built ? $h(Html::number((int) $meta['count'])) . ' ' : '' ?>groups on this server, no account needed. Log in with your NETWORK XXIII account to post.</p>
   <?= $view->render('partials/search-form', ['q' => '']) ?>

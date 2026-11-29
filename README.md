@@ -118,7 +118,7 @@ filter, filter log, peering policy and INN examples). It works two ways:
 - **Static, while the reader is offline:** the vhost's DocumentRoot points at `status/`.
 - **As the reader's front page:** with the DocumentRoot at `public/`, the app serves `/` as
   `status/index.html` with a "Read in the browser" section (search, largest hierarchies, most active
-  groups) after its heading, and serves `/status.css` and `/status.js` from `status/`. The sentence
+  groups) after its heading, and serves `/status.css`, `/status.js` and `/console.css` from `status/`. The sentence
   saying the reader is offline is replaced there. Only this page gets `script-src 'self'` and
   `connect-src 'self'`; every other page keeps a CSP without scripts. The group list is at `/browse`.
   `tests/FrontPageTest.php` fails if `status/index.html` loses the markers the app splits it on.
@@ -126,8 +126,12 @@ filter, filter log, peering policy and INN examples). It works two ways:
 The Apache `Alias` for `/status/data/` stays in both setups. In development, set `status_data_dir` in
 `config.local.php` (for example to `tests/fixtures/status`) and the app serves that path itself.
 
-- **Files:** `index.html`, `status.css` and `status.js`. Header, tokens and fonts come from
-  `https://NetWorkXXIII.de/site.css`, as on the reader pages. No build step and no dependencies.
+- **Files:** `index.html`, `status.css`, `status.js` and `console.css`. Header, tokens and fonts come
+  from `https://NetWorkXXIII.de/site.css`, as on the reader pages. `console.css` gives the status page
+  and every reader page the look of the central login (backdrop, panels with the red signal bar,
+  buttons, inputs, notices); a panel is any element with the class `console`. The app adds `?v=` with a
+  hash of the files' timestamps to these URLs, so a deploy shows at once. No build step and no
+  dependencies.
   The page uses no inline scripts or style attributes, so a reader-style Content-Security-Policy only
   needs `script-src 'self'` added.
 - **Data:** the page fetches four JSON files from `/status/data/` and links INN's raw reports from the

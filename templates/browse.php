@@ -34,7 +34,7 @@ $total = count($pager->children);
 </nav>
 <?php endif ?>
 
-<section class="wrap" aria-label="Groups and sub-hierarchies">
+<section class="wrap console" aria-label="Groups and sub-hierarchies">
   <?php if ($pager->big && $pager->letter === null): ?>
     <h2 class="section-title">Largest <?= $prefix === '' ? 'hierarchies' : 'entries' ?></h2>
     <p class="muted small">Pick a letter above for the full list.</p>

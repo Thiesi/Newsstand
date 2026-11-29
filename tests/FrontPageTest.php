@@ -19,7 +19,7 @@ test('front page: status page heading, then the reader section, then the status 
     ok(str_contains($b, 'action="/search"') && str_contains($b, 'href="/browse"'), 'search and browse');
     eq(1, substr_count($b, '<main id="main">'), 'one main');
     eq(1, substr_count($b, '<footer>'), 'one footer (the reader layout)');
-    ok(str_contains($b, '<body data-src="/status/data/">') && str_contains($b, '<script src="/status.js" defer></script>'), 'status.js and its data path');
+    ok(str_contains($b, '<body data-src="/status/data/">') && preg_match('#<script src="/status\.js\?v=[0-9a-f]{10}" defer></script>#', $b) === 1, 'status.js and its data path');
 });
 
 test('front page: only it may run scripts and fetch; reader pages keep a script-free CSP', function () {
@@ -40,6 +40,7 @@ test('front page: status.css and status.js are served from status/, data only wh
     eq('text/css; charset=utf-8', $css->headers['Content-Type']);
     eq((string) file_get_contents(dirname(__DIR__) . '/status/status.css'), $css->body);
     eq('text/javascript; charset=utf-8', $w->get('/status.js')->headers['Content-Type']);
+    eq((string) file_get_contents(dirname(__DIR__) . '/status/console.css'), $w->get('/console.css')->body, 'the console look');
     eq(404, $w->get('/status/data/usenet.json')->status, 'no data path configured (Apache serves it on the server)');
 
     $w = new PostingWorld(['status_data_dir' => dirname(__DIR__) . '/tests/fixtures/status']);
@@ -66,6 +67,6 @@ test('front page: status/index.html still has the markers the front page splits 
     // If this fails, status/index.html changed shape: adjust App::statusParts() together with it.
     $html = (string) file_get_contents(dirname(__DIR__) . '/status/index.html');
     ok(str_contains($html, '<main id="main">') && str_contains($html, '</main>'), 'main');
-    ok(str_contains($html, '<section class="wrap" id="status"'), 'status section');
+    ok(str_contains($html, '<section class="wrap console" id="status"'), 'status section');
     ok(str_contains($html, 'The web reader is back in the shipyard for now.'), 'the offline sentence (replaced on the front page)');
 });
