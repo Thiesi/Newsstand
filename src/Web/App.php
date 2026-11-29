@@ -262,8 +262,10 @@ final class App
         if (($claims['email_verified'] ?? true) !== true) {
             throw new OidcException('email is not verified');
         }
+        // The login service always sends the service list (nx_services) and already refuses accounts
+        // without newsstand; this is the second check. A configured claim that is missing counts as a refusal.
         $claim = $this->config->string('oidc_services_claim');
-        if ($claim !== '' && isset($claims[$claim]) && !in_array('newsstand', (array) $claims[$claim], true)) {
+        if ($claim !== '' && (!is_array($claims[$claim] ?? null) || !in_array('newsstand', $claims[$claim], true))) {
             throw new OidcException('account lacks the newsstand service');
         }
         return mb_strtolower($email);

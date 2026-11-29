@@ -314,6 +314,9 @@ test('login: forged, stale, cancelled and invalid callbacks are refused', functi
     $w2 = new PostingWorld(['oidc_services_claim' => 'nx_services']);
     eq(502, $w2->login('me@example.com', ['nx_services' => ['mail', 'news']])->status, 'service list without newsstand');
     eq(303, $w2->login('me@example.com', ['nx_services' => ['mail', 'newsstand']])->status, 'with newsstand');
+    $w2->cookies = [];
+    eq(502, $w2->login('me@example.com', ['nx_services' => 'newsstand'])->status, 'not a list');
+    eq(502, $w2->login('other@example.com')->status, 'claim missing');
 
     $w3 = new PostingWorld();
     $q = $w3->startLogin('//evil.example/');

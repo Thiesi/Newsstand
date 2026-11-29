@@ -36,7 +36,7 @@ return [
     'oidc_issuer' => 'https://login.networkxxiii.de/',
     'oidc_client_id' => '',
     'oidc_client_secret' => '',
-    'oidc_services_claim' => '',
+    'oidc_services_claim' => 'nx_services',
     // Private key for signed post tokens (bin/make-post-token-key.php); readable by the web user only.
     'post_token_key' => '/usr/pkg/etc/newsstand/post-token.key',
     'posts_per_10_minutes' => 5,
