@@ -69,7 +69,12 @@ table.data thead th { background: transparent; letter-spacing: .14em; }
 
 /* status labels: small uppercase pills */
 .pill { font-size: 11px; letter-spacing: .14em; padding: 2px 7px; border-radius: 0; }
-.pill.on { background: color-mix(in srgb, var(--ok) 14%, transparent); }
+/* The server state ("On air" etc.) takes the main site's pills, where .on is the red ON AIR lamp. Peer links
+   in the outgoing table keep plain, static colours: green connected, amber sleeping, red down. */
+#out-rows .pill { border: 1px solid transparent; box-shadow: none; animation: none; }
+#out-rows .pill.on { color: var(--ok); background: color-mix(in srgb, var(--ok) 16%, transparent); }
+#out-rows .pill.standby { color: var(--warn); background: color-mix(in srgb, var(--warn) 16%, transparent); }
+#out-rows .pill.lost { color: var(--down); background: color-mix(in srgb, var(--down) 16%, transparent); }
 
 /* ---------- buttons (the header keeps the main site's) ---------- */
 main .btn {
