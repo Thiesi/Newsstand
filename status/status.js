@@ -1,13 +1,13 @@
 /* News.NetWorkXXIII.de status page.
-   Fetches the JSON files the server exports every 10 minutes (see README, "Status page") and renders
+   Fetches the JSON files the server exports every minute (see README, "Status page") and renders
    the live tables and charts. Without JavaScript the live blocks stay hidden and the raw files are linked.
    Everything that comes from the data is inserted with textContent, never as HTML. */
 (() => {
   'use strict';
 
   const SRC = document.body.dataset.src || '/status/data/';
-  const REFRESH_MS = 5 * 60 * 1000;
-  const STALE_S = 30 * 60;
+  const REFRESH_MS = 60 * 1000;
+  const STALE_S = 10 * 60;  // ten missed exports
   const SVG = 'http://www.w3.org/2000/svg';
   const SERIES = 8;
 
@@ -117,7 +117,7 @@
     setText('#s-retention', oldest.length && gen !== null ? fmtDays((gen - Math.min(...oldest)) / 1000) : '–');
 
     const asOf = $('#as-of');
-    asOf.textContent = gen === null ? '' : 'Data from ' + fmtUTC(gen) + ' UTC (' + (age < 90 ? 'just now' : fmtDuration(age) + ' ago') + '), refreshed every 10 minutes';
+    asOf.textContent = gen === null ? '' : 'Data from ' + fmtUTC(gen) + ' UTC (' + (age < 90 ? 'just now' : fmtDuration(age) + ' ago') + '), refreshed every minute';
     asOf.classList.toggle('stale', age !== null && age > STALE_S);
   }
 

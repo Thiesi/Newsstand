@@ -136,7 +136,7 @@ The Apache `Alias` for `/status/data/` stays in both setups. In development, set
   needs `script-src 'self'` added.
 - **Data:** the page fetches four JSON files from `/status/data/` and links INN's raw reports from the
   same place. On the server that path is an Apache `Alias` to a directory outside the docroot, written
-  every 10 minutes by an exporter on the news server (it lives in the Roanoke repo, not here).
+  every minute by an exporter on the news server (it lives in the Roanoke repo, not here).
 
   | File | Contents |
   |---|---|
