@@ -131,7 +131,6 @@
       const tr = el('tr');
       const label = peers.label(p.id);
       peerCell(tr, label, peers);
-      if (isNum(p.period_s) && isNum(inc.period_s) && p.period_s < inc.period_s - 60) tr.firstChild.title = 'Counted over the last ' + fmtDuration(p.period_s);
       cell(tr, fmtInt(p.offered), 'n'); cell(tr, fmtInt(p.accepted), 'n'); cell(tr, fmtInt(p.refused), 'n'); cell(tr, fmtInt(p.rejected), 'n');
       cell(tr, fmtPct(p.accepted, p.offered), 'n'); cell(tr, fmtBytes(p.bytes), 'n');
       cell(tr, (isNum(p.cxns_active) ? p.cxns_active : '–') + (isNum(p.cxns_max) ? ' / ' + p.cxns_max : ''), 'n');
@@ -143,15 +142,14 @@
     foot.replaceChildren();
     if (list.length > 1) {
       const tr = el('tr');
-      tr.append(el('th', { scope: 'row' }, 'All peers'));
+      tr.append(el('th', { scope: 'row' }, 'All peers, last 24 h'));
       cell(tr, fmtInt(inc.offered), 'n'); cell(tr, fmtInt(inc.accepted), 'n'); cell(tr, fmtInt(inc.refused), 'n'); cell(tr, fmtInt(inc.rejected), 'n');
       cell(tr, fmtPct(inc.accepted, inc.offered), 'n'); cell(tr, fmtBytes(inc.bytes), 'n');
       cell(tr, String(list.reduce((n, p) => n + (isNum(p.cxns_active) ? p.cxns_active : 0), 0)), 'n');
       foot.append(tr);
     }
-    setText('#in-note', isNum(inc.period_s)
-      ? 'Counted over the last ' + fmtDuration(inc.period_s) + ', since innd last reset its counters. A peer that connected later is counted from then.'
-      : '');
+    // The server counts every incoming figure over the last 24 hours, from innd's log.
+    setText('#in-note', 'Articles offered to us in the last 24 hours. Connections: open now / allowed.');
   }
 
   function renderOutgoing(u, peers) {

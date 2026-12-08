@@ -159,7 +159,8 @@ The Apache `Alias` for `/status/data/` stays in both setups. In development, set
   | `inn_status.txt`, `innfeed.status.txt`, `cnfsstat.txt`, `cleanfeed.txt` | INN's own reports, linked for readers without JavaScript |
 
   Times are ISO 8601 UTC, sizes are integer bytes, and every counter block carries `period_s`, the
-  seconds since its counters were reset. `tests/fixtures/status/` holds a real export, except for
+  seconds it covers: incoming feeds count the last 24 hours (from innd's log; the figures since each
+  peer connected are under `session`), outgoing feeds count since innfeed last reset its counters. `tests/fixtures/status/` holds a real export, except for
   `filter.json`, which uses example Message-IDs. Missing fields show as "–", and a missing optional
   file only blanks its own block.
 - **Without JavaScript**, the live blocks stay hidden and the page links the raw files. The contact
