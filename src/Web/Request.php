@@ -20,6 +20,7 @@ final class Request
         public readonly string $host = '',
         public readonly ?string $origin = null,
         public readonly bool $prefetch = false,
+        public readonly string $userAgent = '',
     ) {
     }
 
@@ -37,7 +38,19 @@ final class Request
             (string) ($_SERVER['HTTP_HOST'] ?? ''),
             is_string($origin) ? $origin : null,
             str_contains($purpose, 'prefetch') || str_contains($purpose, 'prerender'),
+            (string) ($_SERVER['HTTP_USER_AGENT'] ?? ''),
         );
+    }
+
+    /**
+     * An obvious crawler: no cookies at all and a robot's user agent. Browsers send neither
+     * "...bot/"/"crawler"/"spider" nor "compatible;" (only very old Internet Explorers did); phone names
+     * such as "CUBOT X30" do not match.
+     */
+    public function isCrawler(): bool
+    {
+        return $this->cookies === []
+            && (bool) preg_match('/\bbot\b|bot[\/;]|crawl|spider|slurp|compatible;|externalagent|externalfetcher|facebookexternalhit/i', $this->userAgent);
     }
 
     public function cookie(string $name): ?string

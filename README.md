@@ -97,11 +97,12 @@ the configured server: it is rationed to about 10 connections a minute.
   token checked against the provider's keys). The account address comes from the `email` claim.
 - **Silent login.** While a central session exists, the login service sets the domain cookie
   `nx_sso_hint` (`oidc_sso_hint_cookie`; empty turns this off). A visitor who has it but is not logged in
-  here is sent once per browser session from a reading page to the login service with `prompt=none`,
+  here is sent from a reading page to the login service with `prompt=none`,
   and comes back logged in or, without a message, anonymous. On `consent_required` (the login service
   only accepts remembered consent for `prompt=none`) it asks once more without `prompt=none`, which the
-  login service completes without a page. The session cookie `__Host-newsstand-sso`
-  marks the browser session as tried (also after logout); it is cleared after a successful login.
+  login service completes without a page. The cookie `__Host-newsstand-sso` pauses silent logins:
+  "tried" for 10 minutes after one that did not work, "out" for the rest of the browser session after
+  logging out. A successful login clears it, so when that session ends the next reading page tries again.
   Visitors without the hint never see a redirect. As a loop breaker, at most 5 tries per address in
   10 minutes.
 - **Posting uses signed tokens, not passwords.** For each post, Newsstand signs a 60-second token
@@ -112,6 +113,8 @@ the configured server: it is rationed to about 10 connections a minute.
   token (used only to end the central session at logout) encrypted under a key that only the cookie has.
 - **Abuse limits:**
   - login callbacks are limited per IP (the login service itself guards against password guessing);
+  - `/login` answers obvious crawlers (no cookies, a robot's user agent) with a plain page instead of
+    starting a login flow at the login service; it is also in `robots.txt` and linked with `nofollow`;
   - each user may post 5 times per 10 minutes and 30 times per day, to at most 3 groups;
   - every post is logged in `var/log/posts.log` (time, user, visitor IP, Message-ID, groups), and every
     login in `var/log/logins.log` (time, address, visitor IP, result), since INN only sees

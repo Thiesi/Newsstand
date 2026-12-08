@@ -35,7 +35,7 @@ test('silent login: no hint cookie, no redirect; with it, one prompt=none try th
     eq('none', $q['prompt'] ?? '', 'prompt=none');
     eq('S256', $q['code_challenge_method'] ?? '');
     eq('no-store', $r->headers['Cache-Control']);
-    eq('1', $w->cookies['__Host-newsstand-sso'] ?? null, 'marked as tried before leaving');
+    eq('tried', $w->cookies['__Host-newsstand-sso'] ?? null, 'marked as tried before leaving');
     ok(isset($w->cookies['__Host-newsstand-login']), 'flow cookie with state, nonce and verifier');
 
     $r = $w->get('/login/callback?error=login_required&state=' . rawurlencode($q['state']));
@@ -48,7 +48,7 @@ test('silent login: no hint cookie, no redirect; with it, one prompt=none try th
     $r = $w->get('/g/de.test/7?ref=x');
     eq(200, $r->status, 'tried once: the page itself now, no loop');
     ok(!str_contains($r->body, 'not logged in'), 'no error message');
-    eq(200, $w->get('/')->status, 'and no more tries in this browser session');
+    eq(200, $w->get('/')->status, 'and no more tries for now');
 });
 
 test('silent login: success logs in with every usual check and clears the marker; logout sets it again', function () {
@@ -66,7 +66,7 @@ test('silent login: success logs in with every usual check and clears the marker
 
     $w->post('/logout', ['csrf' => $w->csrf()]);
     ok(!isset($w->cookies['__Host-newsstand']), 'logged out');
-    eq('1', $w->cookies['__Host-newsstand-sso'] ?? null, 'logout marks the browser session');
+    eq('out', $w->cookies['__Host-newsstand-sso'] ?? null, 'logout marks the browser session');
     eq(200, $w->get('/')->status, 'no silent login straight after logging out');
 
     // The account check still applies: without the newsstand service, back to the page anonymous.
@@ -121,7 +121,7 @@ test('silent login: other errors are logged; a refusal without our cookie and a 
     $r = $w->get('/login/callback?error=login_required&state=whatever');
     eq(303, $r->status, 'a refusal without the flow cookie goes quietly to the front page');
     eq('/', $r->headers['Location']);
-    eq('1', $w->cookies['__Host-newsstand-sso'] ?? null);
+    eq('tried', $w->cookies['__Host-newsstand-sso'] ?? null);
 
     // A browser that sends the hint but drops every cookie we set: five tries per address in ten minutes.
     $w = new PostingWorld();
@@ -148,7 +148,7 @@ test('silent login: consent_required gets one retry without prompt=none, which e
     $q = silentQuery($r);
     ok(!isset($q['prompt']), 'this time without prompt=none');
     ok($q['state'] !== $first['state'] && $q['nonce'] !== $first['nonce'] && $q['code_challenge'] !== $first['code_challenge'], 'fresh state, nonce and PKCE');
-    eq('1', $w->cookies['__Host-newsstand-sso'] ?? null, 'still marked as tried');
+    eq('tried', $w->cookies['__Host-newsstand-sso'] ?? null, 'still marked as tried');
     eq('', loginLog($w), 'nothing logged for consent_required');
 
     $w->idp->claims = ['nonce' => $q['nonce']];
@@ -168,4 +168,59 @@ test('silent login: consent_required gets one retry without prompt=none, which e
     $q = silentQuery($w->get('/login?next=/browse'));
     $r = $w->get('/login/callback?error=access_denied&state=' . rawurlencode($q['state']));
     eq(403, $r->status, 'an ordinary login still reports its errors');
+});
+
+test('silent login: a refusal pauses for 10 minutes, logout for the browser session, success not at all', function () {
+    // Success, then the session ends (expired or deleted): the next reading page tries again.
+    $w = new PostingWorld();
+    $w->cookies['nx_sso_hint'] = '1';
+    $q = silentQuery($w->get('/browse'));
+    $w->idp->claims = ['nonce' => $q['nonce']];
+    $w->get('/login/callback?code=the-code&state=' . rawurlencode($q['state']));
+    ok(isset($w->cookies['__Host-newsstand']) && !isset($w->cookies['__Host-newsstand-sso']), 'logged in, no marker');
+    unset($w->cookies['__Host-newsstand']);
+    $r = $w->get('/browse');
+    eq(303, $r->status, 'session gone: tries again');
+    ok(str_contains($r->headers['Location'], 'prompt=none'));
+
+    // A refusal: marker for 10 minutes, then (the browser drops it) one more try.
+    $q = silentQuery($r);
+    $r = $w->get('/login/callback?error=login_required&state=' . rawurlencode($q['state']));
+    eq(['value' => 'tried', 'maxAge' => 600], $r->cookies['__Host-newsstand-sso'], 'tried, for 10 minutes');
+    eq(200, $w->get('/browse')->status, 'no retry within the 10 minutes');
+    unset($w->cookies['__Host-newsstand-sso']); // expired
+    eq(303, $w->get('/browse')->status, 'after them, one more try');
+
+    // Logout: "out" for the browser session, never another try.
+    $w = new PostingWorld();
+    $w->login();
+    $w->cookies['nx_sso_hint'] = '1';
+    $r = $w->post('/logout', ['csrf' => $w->csrf()]);
+    eq(['value' => 'out', 'maxAge' => null], $r->cookies['__Host-newsstand-sso'], 'out, until the browser closes');
+    for ($i = 0; $i < 3; $i++) {
+        eq(200, $w->get('/browse')->status, 'no silent login after logging out');
+    }
+});
+
+test('login: obvious crawlers get a plain page instead of a login flow at the login service', function () {
+    $w = new PostingWorld();
+    foreach (['Mozilla/5.0 (compatible; meta-externalagent/1.1; +https://developers.facebook.com/docs/sharing/webmasters/crawler)',
+              'meta-externalagent/1.1 (+https://developers.facebook.com/docs/sharing/webmasters/crawler)',
+              'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)'] as $ua) {
+        $r = $w->app->handleRequest(new Request('GET', '/login?next=/browse', [], [], '57.141.0.1', 'news.example', null, false, $ua));
+        eq(200, $r->status, "plain page for '$ua'");
+        ok(!isset($r->headers['Location']) && $r->cookies === [], 'no redirect, no flow cookie');
+        eq('noindex, nofollow', $r->headers['X-Robots-Tag']);
+    }
+    $browser = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+    $r = $w->app->handleRequest(new Request('GET', '/login', [], [], '192.0.2.7', 'news.example', null, false, $browser));
+    eq(303, $r->status, 'a browser is sent to the login service');
+    $r = $w->app->handleRequest(new Request('GET', '/login', ['nx_sso_hint' => '1'], [], '192.0.2.7', 'news.example', null, false, 'SomeBot/1.0'));
+    eq(303, $r->status, 'anything with cookies is treated as a browser');
+});
+
+test('login: a phone whose name contains "bot" is not a crawler', function () {
+    $ua = 'Mozilla/5.0 (Linux; Android 10; CUBOT X30) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36';
+    ok(!(new Request('GET', '/login', [], [], '', '', null, false, $ua))->isCrawler());
+    ok((new Request('GET', '/login', [], [], '', '', null, false, 'Mozilla/5.0 (compatible; bingbot/2.0; +http://www.bing.com/bingbot.htm)'))->isCrawler());
 });

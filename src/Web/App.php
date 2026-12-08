@@ -109,7 +109,10 @@ final class App
         return $this->secureCookies() ? '__Host-newsstand-login' : 'newsstand-login';
     }
 
-    /** Marks a browser session in which a silent login was already tried, or the user logged out. */
+    /**
+     * No silent login while this is set: "tried" for 10 minutes after a silent login that did not work,
+     * "out" for the rest of the browser session after logging out. A successful login clears it.
+     */
     private function silentCookieName(): string
     {
         return $this->secureCookies() ? '__Host-newsstand-sso' : 'newsstand-sso';
@@ -191,6 +194,12 @@ final class App
         if ($this->session !== null) {
             return Response::redirect(self::safeNext($next), 303);
         }
+        if ($this->request->isCrawler()) {
+            // Crawlers that ignore robots.txt and rel="nofollow" would start a login flow at the login
+            // service each time and never finish it.
+            return new Response(200, "Logging in needs a web browser.
+", ['Content-Type' => 'text/plain; charset=utf-8', 'X-Robots-Tag' => 'noindex, nofollow']);
+        }
         $oidc = $this->oidc();
         if ($oidc === null) {
             return $this->loginProblem('Logging in is not available yet.', 503);
@@ -227,6 +236,9 @@ final class App
 
     private const LOGIN_FLOW_SECONDS = 600;
 
+    /** After a silent login that did not work, the next one waits this long. */
+    private const SILENT_PAUSE_SECONDS = 600;
+
     /** Errors with which the login service answers a silent login when it cannot log the visitor in without a prompt. */
     private const SILENT_REFUSALS = ['login_required', 'interaction_required', 'consent_required', 'access_denied'];
 
@@ -252,7 +264,7 @@ final class App
             return null;
         }
         try {
-            return $this->authorizationRedirect($oidc, $req->uri, true)->setCookie($this->silentCookieName(), '1');
+            return $this->authorizationRedirect($oidc, $req->uri, true)->setCookie($this->silentCookieName(), 'tried', self::SILENT_PAUSE_SECONDS);
         } catch (OidcException $e) {
             error_log('Newsstand silent login: ' . $e->getMessage());
             return null;
@@ -264,7 +276,7 @@ final class App
     {
         $r = Response::redirect($next, 303);
         $r->headers['Cache-Control'] = 'no-store';
-        return $r->setCookie($this->silentCookieName(), '1');
+        return $r->setCookie($this->silentCookieName(), 'tried', self::SILENT_PAUSE_SECONDS);
     }
 
     /** The pages a silent login may start from: reading pages, not login, posting, data or assets. */
@@ -295,7 +307,7 @@ final class App
             // central session, implies consent and answers without a page.
             try {
                 // The new flow cookie replaces the old one; the tried marker stays set.
-                return $this->authorizationRedirect($oidc, $next, true, true)->setCookie($this->silentCookieName(), '1');
+                return $this->authorizationRedirect($oidc, $next, true, true)->setCookie($this->silentCookieName(), 'tried', self::SILENT_PAUSE_SECONDS);
             } catch (OidcException $e) {
                 error_log('Newsstand silent login: ' . $e->getMessage());
                 return $done($this->silentReturn($next));
@@ -348,7 +360,7 @@ final class App
         $this->loginLog->record($user, $req->ip, $silent ? 'ok (silent)' : 'ok');
         $r = $done(Response::redirect($next, 303))->setCookie($this->sessionCookieName(), $cookieValue);
         if ($req->cookie($this->silentCookieName()) !== null) {
-            $r->deleteCookie($this->silentCookieName()); // when this session ends, one silent login may be tried again
+            $r->deleteCookie($this->silentCookieName()); // when this session ends, the next reading page tries again
         }
         return $r;
     }
@@ -425,7 +437,7 @@ final class App
                 error_log('Newsstand logout: ' . $e->getMessage());
             }
             $r->deleteCookie($this->sessionCookieName());
-            $r->setCookie($this->silentCookieName(), '1'); // no silent login again in this browser session
+            $r->setCookie($this->silentCookieName(), 'out'); // no silent login again in this browser session
         }
         return $r;
     }
