@@ -137,3 +137,35 @@ test('silent login: other errors are logged; a refusal without our cookie and a 
     $w->cookies = ['nx_sso_hint' => '1'];
     eq(303, $w->get('/', '198.51.100.9')->status, 'other addresses are not affected');
 });
+
+test('silent login: consent_required gets one retry without prompt=none, which ends like a silent login', function () {
+    $w = new PostingWorld();
+    $w->cookies['nx_sso_hint'] = '1';
+    $first = silentQuery($w->get('/g/de.test/7'));
+    $r = $w->get('/login/callback?error=consent_required&state=' . rawurlencode($first['state']));
+    eq(303, $r->status);
+    ok(str_starts_with($r->headers['Location'], FakeIdp::ISSUER . 'oauth2/auth?'), 'straight back to the login service');
+    $q = silentQuery($r);
+    ok(!isset($q['prompt']), 'this time without prompt=none');
+    ok($q['state'] !== $first['state'] && $q['nonce'] !== $first['nonce'] && $q['code_challenge'] !== $first['code_challenge'], 'fresh state, nonce and PKCE');
+    eq('1', $w->cookies['__Host-newsstand-sso'] ?? null, 'still marked as tried');
+    eq('', loginLog($w), 'nothing logged for consent_required');
+
+    $w->idp->claims = ['nonce' => $q['nonce']];
+    $r = $w->get('/login/callback?code=the-code&state=' . rawurlencode($q['state']));
+    eq('/g/de.test/7', $r->headers['Location'], 'back to the page');
+    ok(isset($w->cookies['__Host-newsstand']), 'logged in');
+    ok(str_contains(loginLog($w), 'ok (silent)'), loginLog($w));
+
+    // A retry that fails ends quietly too, and there is never a second retry.
+    $w = new PostingWorld();
+    $w->cookies['nx_sso_hint'] = '1';
+    $q = silentQuery($w->get('/browse'));
+    $q = silentQuery($w->get('/login/callback?error=consent_required&state=' . rawurlencode($q['state'])));
+    $r = $w->get('/login/callback?error=consent_required&state=' . rawurlencode($q['state']));
+    eq('/browse', $r->headers['Location'], 'no second retry: back to the page');
+    ok(!isset($w->cookies['__Host-newsstand-login']));
+    $q = silentQuery($w->get('/login?next=/browse'));
+    $r = $w->get('/login/callback?error=access_denied&state=' . rawurlencode($q['state']));
+    eq(403, $r->status, 'an ordinary login still reports its errors');
+});

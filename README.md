@@ -98,7 +98,9 @@ the configured server: it is rationed to about 10 connections a minute.
 - **Silent login.** While a central session exists, the login service sets the domain cookie
   `nx_sso_hint` (`oidc_sso_hint_cookie`; empty turns this off). A visitor who has it but is not logged in
   here is sent once per browser session from a reading page to the login service with `prompt=none`,
-  and comes back logged in or, without a message, anonymous. The session cookie `__Host-newsstand-sso`
+  and comes back logged in or, without a message, anonymous. On `consent_required` (the login service
+  only accepts remembered consent for `prompt=none`) it asks once more without `prompt=none`, which the
+  login service completes without a page. The session cookie `__Host-newsstand-sso`
   marks the browser session as tried (also after logout); it is cleared after a successful login.
   Visitors without the hint never see a redirect. As a loop breaker, at most 5 tries per address in
   10 minutes.

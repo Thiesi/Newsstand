@@ -203,14 +203,22 @@ final class App
         }
     }
 
-    /** @throws OidcException when the provider's configuration cannot be loaded */
-    private function authorizationRedirect(Oidc $oidc, string $next, bool $silent): Response
+    /**
+     * $silent: a silent login (prompt=none, its errors end quietly). $retry: its one retry without
+     * prompt=none after consent_required, which the login service completes without a page.
+     *
+     * @throws OidcException when the provider's configuration cannot be loaded
+     */
+    private function authorizationRedirect(Oidc $oidc, string $next, bool $silent, bool $retry = false): Response
     {
         $flow = ['s' => Oidc::random(), 'n' => Oidc::random(), 'v' => Oidc::random(), 'next' => self::safeNext($next)];
         if ($silent) {
             $flow['silent'] = true;
         }
-        $url = $oidc->authorizationUrl($flow['s'], $flow['n'], $flow['v'], $silent);
+        if ($retry) {
+            $flow['retry'] = true;
+        }
+        $url = $oidc->authorizationUrl($flow['s'], $flow['n'], $flow['v'], $silent && !$retry);
         $r = Response::redirect($url, 303);
         $r->headers['Cache-Control'] = 'no-store';
         $cookie = rtrim(strtr(base64_encode((string) json_encode($flow)), '+/', '-_'), '=');
@@ -281,6 +289,18 @@ final class App
         }
         $next = self::safeNext((string) ($flow['next'] ?? '/'));
         $silent = ($flow['silent'] ?? false) === true;
+        if ($silent && $error === 'consent_required' && ($flow['retry'] ?? false) !== true && ($oidc = $this->oidc()) !== null) {
+            // The login service only accepts remembered consent for prompt=none, and says so only after the
+            // login and the grant check have passed. Asked once more without prompt=none, it reuses the
+            // central session, implies consent and answers without a page.
+            try {
+                // The new flow cookie replaces the old one; the tried marker stays set.
+                return $this->authorizationRedirect($oidc, $next, true, true)->setCookie($this->silentCookieName(), '1');
+            } catch (OidcException $e) {
+                error_log('Newsstand silent login: ' . $e->getMessage());
+                return $done($this->silentReturn($next));
+            }
+        }
         if ($silent && ($error !== '' || $code === '')) {
             // Not logged in centrally, or not without a prompt: the usual answers, not worth a log line.
             if (!in_array($error, self::SILENT_REFUSALS, true)) {
