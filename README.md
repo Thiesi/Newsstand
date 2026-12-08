@@ -95,6 +95,13 @@ the configured server: it is rationed to about 10 connections a minute.
   article (with example addresses) to `tests/fixtures/articles/`.
 - **Logins go through the central login service** (OpenID Connect: authorization code with PKCE, ID
   token checked against the provider's keys). The account address comes from the `email` claim.
+- **Silent login.** While a central session exists, the login service sets the domain cookie
+  `nx_sso_hint` (`oidc_sso_hint_cookie`; empty turns this off). A visitor who has it but is not logged in
+  here is sent once per browser session from a reading page to the login service with `prompt=none`,
+  and comes back logged in or, without a message, anonymous. The session cookie `__Host-newsstand-sso`
+  marks the browser session as tried (also after logout); it is cleared after a successful login.
+  Visitors without the hint never see a redirect. As a loop breaker, at most 5 tries per address in
+  10 minutes.
 - **Posting uses signed tokens, not passwords.** For each post, Newsstand signs a 60-second token
   (`src/Auth/PostToken.php`, ECDSA P-256) and sends it to INN as the `AUTHINFO` password. INN's loopback
   authenticator holds only the public key, accepts each token once, and checks the account centrally.

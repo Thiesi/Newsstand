@@ -61,6 +61,9 @@ final class Config
             'oidc_client_secret' => '',
             // Name of the ID-token claim listing the account's services; empty: not checked here.
             'oidc_services_claim' => '',
+            // Cookie the login service sets (for the whole domain) while a central session exists. When a
+            // visitor who is not logged in here has it, reading pages try one silent login. Empty: never.
+            'oidc_sso_hint_cookie' => 'nx_sso_hint',
             // Private EC P-256 key for post tokens (bin/make-post-token-key.php); readable by the web user only.
             'post_token_key' => '',
             // Post limits per user (docs/PLAN.md): 5 per 10 minutes, 30 per day, at most 3 groups.

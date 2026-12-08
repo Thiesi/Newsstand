@@ -42,7 +42,8 @@ final class Oidc
         return rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
     }
 
-    public function authorizationUrl(string $state, string $nonce, string $verifier): string
+    /** $silent adds prompt=none: the provider answers at once, with a code or with an error such as login_required. */
+    public function authorizationUrl(string $state, string $nonce, string $verifier, bool $silent = false): string
     {
         $challenge = rtrim(strtr(base64_encode(hash('sha256', $verifier, true)), '+/', '-_'), '=');
         return $this->endpoint('authorization_endpoint') . '?' . http_build_query([
@@ -54,7 +55,7 @@ final class Oidc
             'nonce' => $nonce,
             'code_challenge' => $challenge,
             'code_challenge_method' => 'S256',
-        ], '', '&', PHP_QUERY_RFC3986);
+        ] + ($silent ? ['prompt' => 'none'] : []), '', '&', PHP_QUERY_RFC3986);
     }
 
     /**

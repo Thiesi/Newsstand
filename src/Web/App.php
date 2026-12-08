@@ -109,6 +109,12 @@ final class App
         return $this->secureCookies() ? '__Host-newsstand-login' : 'newsstand-login';
     }
 
+    /** Marks a browser session in which a silent login was already tried, or the user logged out. */
+    private function silentCookieName(): string
+    {
+        return $this->secureCookies() ? '__Host-newsstand-sso' : 'newsstand-sso';
+    }
+
     /** Shorthand for anonymous GET requests (tests, benchmarks). */
     public function handle(string $method, string $uri): Response
     {
@@ -136,8 +142,10 @@ final class App
             return $this->withHeaders(new Response(405, 'Method not allowed', ['Allow' => 'GET, HEAD, POST', 'Content-Type' => 'text/plain; charset=utf-8']));
         }
 
+        $silent = $method === 'GET' && $this->session === null && self::isReadingPage($path) ? $this->silentLoginStart() : null;
         try {
             $response = match (true) {
+                $silent !== null => $silent,
                 $method === 'POST' && $path === '/logout' => $this->logout(),
                 $method === 'POST' && $path === '/post' => $this->postSubmit(),
                 $path === '/login' => $this->loginStart($q('next')),
@@ -187,13 +195,22 @@ final class App
         if ($oidc === null) {
             return $this->loginProblem('Logging in is not available yet.', 503);
         }
-        $flow = ['s' => Oidc::random(), 'n' => Oidc::random(), 'v' => Oidc::random(), 'next' => self::safeNext($next)];
         try {
-            $url = $oidc->authorizationUrl($flow['s'], $flow['n'], $flow['v']);
+            return $this->authorizationRedirect($oidc, $next, false);
         } catch (OidcException $e) {
             error_log('Newsstand login: ' . $e->getMessage());
             return $this->loginProblem('The login service is not answering right now. Please try again in a minute.', 503);
         }
+    }
+
+    /** @throws OidcException when the provider's configuration cannot be loaded */
+    private function authorizationRedirect(Oidc $oidc, string $next, bool $silent): Response
+    {
+        $flow = ['s' => Oidc::random(), 'n' => Oidc::random(), 'v' => Oidc::random(), 'next' => self::safeNext($next)];
+        if ($silent) {
+            $flow['silent'] = true;
+        }
+        $url = $oidc->authorizationUrl($flow['s'], $flow['n'], $flow['v'], $silent);
         $r = Response::redirect($url, 303);
         $r->headers['Cache-Control'] = 'no-store';
         $cookie = rtrim(strtr(base64_encode((string) json_encode($flow)), '+/', '-_'), '=');
@@ -201,6 +218,53 @@ final class App
     }
 
     private const LOGIN_FLOW_SECONDS = 600;
+
+    /** Errors with which the login service answers a silent login when it cannot log the visitor in without a prompt. */
+    private const SILENT_REFUSALS = ['login_required', 'interaction_required', 'consent_required', 'access_denied'];
+
+    /**
+     * Silent login: a visitor who is not logged in here but has the login service's hint cookie (it is set
+     * while a central session exists) is sent once per browser session to the login service with
+     * prompt=none, and comes back logged in or, silently, anonymous. Visitors without the hint, crawlers
+     * among them, never see a redirect.
+     */
+    private function silentLoginStart(): ?Response
+    {
+        $req = $this->request;
+        $hint = $this->config->string('oidc_sso_hint_cookie');
+        if ($hint === '' || $req->cookie($hint) === null || $req->prefetch
+            || $req->cookie($this->silentCookieName()) !== null    // tried already, or logged out
+            || $req->cookie($this->loginCookieName()) !== null) {  // a login is under way in another tab
+            return null;
+        }
+        $oidc = $this->oidc();
+        // Loop breaker for a browser that sends the hint but refuses our cookies: at most 5 tries in 10
+        // minutes per address, which ends such a loop before the browser's redirect limit.
+        if ($oidc === null || $this->throttle->take('silent-login:' . Throttle::ipKey($req->ip), [600 => 5]) > 0) {
+            return null;
+        }
+        try {
+            return $this->authorizationRedirect($oidc, $req->uri, true)->setCookie($this->silentCookieName(), '1');
+        } catch (OidcException $e) {
+            error_log('Newsstand silent login: ' . $e->getMessage());
+            return null;
+        }
+    }
+
+    /** Back to the page after a silent login that did not work: anonymous, without a message. */
+    private function silentReturn(string $next): Response
+    {
+        $r = Response::redirect($next, 303);
+        $r->headers['Cache-Control'] = 'no-store';
+        return $r->setCookie($this->silentCookieName(), '1');
+    }
+
+    /** The pages a silent login may start from: reading pages, not login, posting, data or assets. */
+    private static function isReadingPage(string $path): bool
+    {
+        return in_array($path, ['/', '/browse', '/search'], true)
+            || (bool) preg_match('#^/(?:browse/[^/]+|g/[^/]+|g/[^/]+/\d{1,15})$#D', $path);
+    }
 
     private function loginCallback(string $state, string $code, string $error): Response
     {
@@ -210,9 +274,21 @@ final class App
         $done = fn (Response $r): Response => $r->deleteCookie($this->loginCookieName());
         if (!is_array($flow) || !is_string($flow['s'] ?? null) || !is_string($flow['n'] ?? null) || !is_string($flow['v'] ?? null)
             || $state === '' || !hash_equals($flow['s'], $state)) {
+            if (in_array($error, self::SILENT_REFUSALS, true)) {
+                return $done($this->silentReturn('/')); // a refusal without our cookie: nothing to show
+            }
             return $done($this->loginProblem('The login took too long or was started in another window. Please try again.', 400));
         }
         $next = self::safeNext((string) ($flow['next'] ?? '/'));
+        $silent = ($flow['silent'] ?? false) === true;
+        if ($silent && ($error !== '' || $code === '')) {
+            // Not logged in centrally, or not without a prompt: the usual answers, not worth a log line.
+            if (!in_array($error, self::SILENT_REFUSALS, true)) {
+                error_log('Newsstand silent login: ' . ($error !== '' ? mb_substr($error, 0, 40) : 'no code'));
+                $this->loginLog->record('', $req->ip, 'failed (silent): ' . ($error !== '' ? mb_substr($error, 0, 40) : 'no code'));
+            }
+            return $done($this->silentReturn($next));
+        }
         if ($error !== '' || $code === '') {
             // The user cancelled, or the account may not use the website (the login service refuses those).
             $this->loginLog->record('', $req->ip, 'failed: ' . ($error !== '' ? mb_substr($error, 0, 40) : 'no code'));
@@ -221,6 +297,9 @@ final class App
         $wait = $this->throttle->take('login-callback:' . Throttle::ipKey($req->ip), [600 => 20]);
         if ($wait > 0) {
             $this->loginLog->record('', $req->ip, 'throttled');
+            if ($silent) {
+                return $done($this->silentReturn($next));
+            }
             $r = $this->loginProblem('Too many login attempts. Please wait ' . self::minutes($wait) . ' before trying again.', 429, $next);
             $r->headers['Retry-After'] = (string) $wait;
             return $done($r);
@@ -234,17 +313,24 @@ final class App
             $user = $this->accountFrom($result['claims']);
         } catch (OidcException $e) {
             error_log('Newsstand login: ' . $e->getMessage());
-            $this->loginLog->record('', $req->ip, 'failed: ' . mb_substr($e->getMessage(), 0, 60));
-            return $done($this->loginProblem('Logging in did not work. Please try again.', 502, $next));
+            $this->loginLog->record('', $req->ip, ($silent ? 'failed (silent): ' : 'failed: ') . mb_substr($e->getMessage(), 0, 60));
+            return $done($silent ? $this->silentReturn($next) : $this->loginProblem('Logging in did not work. Please try again.', 502, $next));
         }
         try {
             [$cookieValue] = $this->sessions->create($user, $result['id_token']);
         } catch (\RuntimeException $e) {
             error_log('Newsstand login: cannot create a session: ' . $e->getMessage());
+            if ($silent) {
+                return $done($this->silentReturn($next));
+            }
             return $done($this->loginProblem('Logging in is not possible right now because of a problem on our side.', 500, $next));
         }
-        $this->loginLog->record($user, $req->ip, 'ok');
-        return $done(Response::redirect($next, 303))->setCookie($this->sessionCookieName(), $cookieValue);
+        $this->loginLog->record($user, $req->ip, $silent ? 'ok (silent)' : 'ok');
+        $r = $done(Response::redirect($next, 303))->setCookie($this->sessionCookieName(), $cookieValue);
+        if ($req->cookie($this->silentCookieName()) !== null) {
+            $r->deleteCookie($this->silentCookieName()); // when this session ends, one silent login may be tried again
+        }
+        return $r;
     }
 
     /**
@@ -319,6 +405,7 @@ final class App
                 error_log('Newsstand logout: ' . $e->getMessage());
             }
             $r->deleteCookie($this->sessionCookieName());
+            $r->setCookie($this->silentCookieName(), '1'); // no silent login again in this browser session
         }
         return $r;
     }

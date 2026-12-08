@@ -19,12 +19,15 @@ final class Request
         public readonly string $ip = '',
         public readonly string $host = '',
         public readonly ?string $origin = null,
+        public readonly bool $prefetch = false,
     ) {
     }
 
     public static function fromGlobals(): self
     {
         $origin = $_SERVER['HTTP_ORIGIN'] ?? null;
+        // Speculative loads (link prefetch, prerender) announce themselves in one of these headers.
+        $purpose = strtolower(($_SERVER['HTTP_SEC_PURPOSE'] ?? '') . ' ' . ($_SERVER['HTTP_PURPOSE'] ?? '') . ' ' . ($_SERVER['HTTP_X_MOZ'] ?? ''));
         return new self(
             (string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'),
             (string) ($_SERVER['REQUEST_URI'] ?? '/'),
@@ -33,6 +36,7 @@ final class Request
             (string) ($_SERVER['REMOTE_ADDR'] ?? ''),
             (string) ($_SERVER['HTTP_HOST'] ?? ''),
             is_string($origin) ? $origin : null,
+            str_contains($purpose, 'prefetch') || str_contains($purpose, 'prerender'),
         );
     }
 

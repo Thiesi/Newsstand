@@ -37,6 +37,9 @@ return [
     'oidc_client_id' => '',
     'oidc_client_secret' => '',
     'oidc_services_claim' => 'nx_services',
+    // Silent login: visitors already logged in at the login service (which sets this cookie) are logged
+    // in here without a prompt, once per browser session. Empty turns it off.
+    'oidc_sso_hint_cookie' => 'nx_sso_hint',
     // Private key for signed post tokens (bin/make-post-token-key.php); readable by the web user only.
     'post_token_key' => '/usr/pkg/etc/newsstand/post-token.key',
     'posts_per_10_minutes' => 5,
