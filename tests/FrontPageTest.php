@@ -72,3 +72,25 @@ test('front page: status/index.html still has the markers the front page splits 
     ok(str_contains($html, '<section class="wrap console" id="status"'), 'status section');
     ok(str_contains($html, 'The web reader is back in the shipyard for now.'), 'the offline sentence (replaced on the front page)');
 });
+
+test('sitemap: front page, group list and every hierarchy page, from the group cache; robots.txt points at it', function () {
+    $w = new PostingWorld();
+    $r = $w->get('/sitemap.xml');
+    eq(200, $r->status);
+    eq('application/xml; charset=utf-8', $r->headers['Content-Type']);
+    $xml = simplexml_load_string($r->body);
+    ok($xml !== false, 'well-formed XML');
+    $locs = [];
+    foreach ($xml->url as $u) {
+        $locs[] = (string) $u->loc;
+    }
+    eq(['https://news.example/', 'https://news.example/browse', 'https://news.example/browse/de'], $locs);
+    ok(!str_contains($r->body, '/g/'), 'no group or article pages');
+    ok(str_contains($r->body, '<lastmod>' . gmdate('Y-m-d') . '</lastmod>'), 'lastmod from the group cache');
+    eq($r->body, $w->get('/sitemap.xml')->body, 'served from the cached copy');
+    ok(count(glob($w->var . '/cache/sitemap-*.xml')) === 1, 'one cached sitemap per build');
+    eq(0, count($w->transports), 'no connection to the news server');
+    $robots = (string) file_get_contents(dirname(__DIR__) . '/public/robots.txt');
+    ok(str_contains($robots, "\nSitemap: https://news.networkxxiii.de/sitemap.xml\n"));
+    ok(str_contains($robots, "Disallow: /login\n") && str_contains($robots, "Disallow: /search\n"), 'Disallow rules kept');
+});

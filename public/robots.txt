@@ -4,3 +4,5 @@ Disallow: /login
 Disallow: /post
 Disallow: /logout
 Disallow: /g/*/raw
+
+Sitemap: https://news.networkxxiii.de/sitemap.xml

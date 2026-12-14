@@ -157,6 +157,7 @@ final class App
                 (bool) preg_match('#^/g/([^/]+)/(\d{1,15})/raw$#D', $path, $m) => $this->raw($m[1], (int) $m[2]),
                 $path === '/' => $this->home(),
                 in_array($path, ['/status.css', '/status.js', '/console.css'], true) => $this->statusAsset(substr($path, 1)),
+                $path === '/sitemap.xml' => $this->sitemap(),
                 str_starts_with($path, '/status/data/') => $this->statusData(substr($path, strlen('/status/data/'))),
                 $path === '/browse' => $this->browse('', $query),
                 (bool) preg_match('#^/browse/([^/]+)$#D', $path, $m) => $this->browse($m[1], $query),
@@ -792,6 +793,52 @@ final class App
             $stamp .= (string) @filemtime("$root/$file") . (string) @filesize("$root/$file") . ',';
         }
         return substr(hash('sha256', $stamp), 0, 10);
+    }
+
+    private const SITEMAP_MAX_URLS = 50000;
+
+    /**
+     * The pages worth indexing: the front page (with the status page), the group list and every hierarchy
+     * page. Group and article pages are left out: there are very many, each one costs a connection to the
+     * news server when it is not cached, and crawlers still reach them through the hierarchy pages.
+     * Built from the group cache, so it costs the news server nothing; kept per group-cache build.
+     */
+    private function sitemap(): Response
+    {
+        $base = rtrim($this->config->string('site_url'), '/');
+        $meta = $this->groups->meta();
+        $file = $meta === null ? null : $this->config->string('var_dir') . '/cache/sitemap-' . preg_replace('/[^A-Za-z0-9_-]/', '', (string) $meta['build']) . '.xml';
+        if ($file !== null && is_file($file)) {
+            $xml = (string) file_get_contents($file);
+        } else {
+            $lastmod = $meta === null ? null : gmdate('Y-m-d', (int) $meta['built']);
+            $urls = [['/', null], ['/browse', $lastmod]];
+            $queue = $meta === null ? [] : [''];
+            while ($queue !== [] && count($urls) < self::SITEMAP_MAX_URLS) {
+                $prefix = array_shift($queue);
+                foreach ($this->groups->children($prefix) as $part => $node) {
+                    if ($node[GroupCache::N_HAS_CHILDREN] && count($urls) < self::SITEMAP_MAX_URLS) {
+                        $child = $prefix === '' ? (string) $part : $prefix . '.' . $part;
+                        $urls[] = [Html::browseUrl($child), $lastmod];
+                        $queue[] = $child;
+                    }
+                }
+            }
+            $xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n";
+            foreach ($urls as [$path, $mod]) {
+                $xml .= '  <url><loc>' . htmlspecialchars($base . $path, ENT_XML1 | ENT_QUOTES, 'UTF-8') . '</loc>'
+                    . ($mod !== null ? "<lastmod>$mod</lastmod>" : '') . "</url>\n";
+            }
+            $xml .= "</urlset>\n";
+            if ($file !== null) {
+                @mkdir(dirname($file), 0775, true);
+                foreach (glob(dirname($file) . '/sitemap-*.xml') ?: [] as $old) {
+                    @unlink($old); // earlier builds
+                }
+                @file_put_contents($file . '.tmp', $xml) !== false && @rename($file . '.tmp', $file);
+            }
+        }
+        return new Response(200, $xml, ['Content-Type' => 'application/xml; charset=utf-8', 'Cache-Control' => 'public, max-age=3600']);
     }
 
     private function statusAsset(string $name): Response

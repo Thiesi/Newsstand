@@ -163,6 +163,9 @@ The Apache `Alias` for `/status/data/` stays in both setups. In development, set
   peer connected are under `session`), outgoing feeds count since innfeed last reset its counters. `tests/fixtures/status/` holds a real export, except for
   `filter.json`, which uses example Message-IDs. Missing fields show as "–", and a missing optional
   file only blanks its own block.
+- **Sitemap:** `/sitemap.xml` lists the front page (with the status page), the group list and every
+  hierarchy page, built from the group cache and kept per cache build. Group and article pages are left
+  out: each costs a news-server connection when not cached. `public/robots.txt` points at it.
 - **Without JavaScript**, the live blocks stay hidden and the page links the raw files. The contact
   address is not in the HTML: the page shows "news at networkxxiii.de", and `status.js` builds the
   `mailto:` link.
