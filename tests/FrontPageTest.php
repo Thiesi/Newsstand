@@ -73,8 +73,15 @@ test('front page: status/index.html still has the markers the front page splits 
     ok(str_contains($html, 'The web reader is back in the shipyard for now.'), 'the offline sentence (replaced on the front page)');
 });
 
-test('sitemap: front page, group list and every hierarchy page, from the group cache; robots.txt points at it', function () {
+test('sitemap: front page, group list and the larger top hierarchies, from the group cache; robots.txt points at it', function () {
     $w = new PostingWorld();
+    $g = static fn (): array => [1, 1, 'y', '', 0];
+    $list = ['de.rec.x' => $g(), 'alt.one' => $g(), 'alt.two' => $g()];
+    foreach (['a', 'b', 'c', 'd', 'e', 'f'] as $c) {
+        $list["de.comp.$c"] = $g();
+        $list["de.comp.lang.php.$c"] = $g();
+    }
+    (new \Newsstand\Groups\GroupCache($w->var . '/cache'))->store($list, time());
     $r = $w->get('/sitemap.xml');
     eq(200, $r->status);
     eq('application/xml; charset=utf-8', $r->headers['Content-Type']);
@@ -84,7 +91,8 @@ test('sitemap: front page, group list and every hierarchy page, from the group c
     foreach ($xml->url as $u) {
         $locs[] = (string) $u->loc;
     }
-    eq(['https://news.example/', 'https://news.example/browse', 'https://news.example/browse/de'], $locs);
+    // de.comp.lang is too deep; de.rec and alt have fewer than 5 groups.
+    eq(['https://news.example/', 'https://news.example/browse', 'https://news.example/browse/de', 'https://news.example/browse/de.comp'], $locs);
     ok(!str_contains($r->body, '/g/'), 'no group or article pages');
     ok(str_contains($r->body, '<lastmod>' . gmdate('Y-m-d') . '</lastmod>'), 'lastmod from the group cache');
     eq($r->body, $w->get('/sitemap.xml')->body, 'served from the cached copy');
@@ -93,4 +101,13 @@ test('sitemap: front page, group list and every hierarchy page, from the group c
     $robots = (string) file_get_contents(dirname(__DIR__) . '/public/robots.txt');
     ok(str_contains($robots, "\nSitemap: https://news.networkxxiii.de/sitemap.xml\n"));
     ok(str_contains($robots, "Disallow: /login\n") && str_contains($robots, "Disallow: /search\n"), 'Disallow rules kept');
+});
+
+test('sitemap: a cached copy from an older selection is not served', function () {
+    $w = new PostingWorld();
+    $meta = (new \Newsstand\Groups\GroupCache($w->var . '/cache'))->meta();
+    file_put_contents($w->var . '/cache/sitemap-' . $meta['build'] . '.xml', 'stale');
+    $r = $w->get('/sitemap.xml');
+    ok(str_starts_with($r->body, '<?xml'), 'rebuilt');
+    eq([], glob($w->var . '/cache/sitemap-' . $meta['build'] . '.xml'), 'old copy removed');
 });

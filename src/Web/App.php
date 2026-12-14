@@ -796,18 +796,24 @@ final class App
     }
 
     private const SITEMAP_MAX_URLS = 50000;
+    /** Hierarchy pages in the sitemap: two levels deep (de, de.comp) and with at least this many groups. */
+    private const SITEMAP_DEPTH = 2;
+    private const SITEMAP_MIN_GROUPS = 5;
+    // The cached file name carries a version ("sitemap-v2-<build>.xml"): bump it when the selection changes,
+    // or the old list is served until the next group-cache build.
 
     /**
-     * The pages worth indexing: the front page (with the status page), the group list and every hierarchy
-     * page. Group and article pages are left out: there are very many, each one costs a connection to the
-     * news server when it is not cached, and crawlers still reach them through the hierarchy pages.
-     * Built from the group cache, so it costs the news server nothing; kept per group-cache build.
+     * The pages worth indexing: the front page (with the status page), the group list and the larger
+     * hierarchy pages near the top (the full tree has some 18,000 nodes, most with a group or two).
+     * Group and article pages are left out: there are very many, each one costs a connection to the news
+     * server when it is not cached, and crawlers still reach them through the hierarchy pages. Built from
+     * the group cache, so it costs the news server nothing; kept per group-cache build.
      */
     private function sitemap(): Response
     {
         $base = rtrim($this->config->string('site_url'), '/');
         $meta = $this->groups->meta();
-        $file = $meta === null ? null : $this->config->string('var_dir') . '/cache/sitemap-' . preg_replace('/[^A-Za-z0-9_-]/', '', (string) $meta['build']) . '.xml';
+        $file = $meta === null ? null : $this->config->string('var_dir') . '/cache/sitemap-v2-' . preg_replace('/[^A-Za-z0-9_-]/', '', (string) $meta['build']) . '.xml';
         if ($file !== null && is_file($file)) {
             $xml = (string) file_get_contents($file);
         } else {
@@ -817,8 +823,9 @@ final class App
             while ($queue !== [] && count($urls) < self::SITEMAP_MAX_URLS) {
                 $prefix = array_shift($queue);
                 foreach ($this->groups->children($prefix) as $part => $node) {
-                    if ($node[GroupCache::N_HAS_CHILDREN] && count($urls) < self::SITEMAP_MAX_URLS) {
-                        $child = $prefix === '' ? (string) $part : $prefix . '.' . $part;
+                    $child = $prefix === '' ? (string) $part : $prefix . '.' . $part;
+                    if ($node[GroupCache::N_HAS_CHILDREN] && $node[GroupCache::N_GROUPS] >= self::SITEMAP_MIN_GROUPS
+                        && substr_count($child, '.') < self::SITEMAP_DEPTH && count($urls) < self::SITEMAP_MAX_URLS) {
                         $urls[] = [Html::browseUrl($child), $lastmod];
                         $queue[] = $child;
                     }
