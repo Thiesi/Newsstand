@@ -36,16 +36,21 @@ $main = rtrim($mainSite, '/');
     </nav>
     <div class="account<?= ($currentUser ?? null) !== null ? ' logged-in' : '' ?>">
       <?php if (($currentUser ?? null) !== null): ?>
-        <span class="who small" title="Logged in"><?= $h($currentUser) ?></span>
+        <?php $who = (string) ($userName ?? ''); $whoAttrs = 'title="Signed in as ' . $h($who) . ' · your account" aria-label="Signed in as ' . $h($who) . '. Your account"'; ?>
+        <?php if (($accountUrl ?? '') !== ''): ?>
+          <a class="btn who" href="<?= $h($accountUrl) ?>" <?= $whoAttrs ?>><span class="who-icon" aria-hidden="true"></span><span class="who-name"><?= $h($who) ?></span></a>
+        <?php else: ?>
+          <span class="btn who" title="Signed in as <?= $h($who) ?>"><span class="who-icon" aria-hidden="true"></span><span class="who-name"><?= $h($who) ?></span></span>
+        <?php endif ?>
         <?php if (($accountPortal ?? '') !== ''): ?>
           <a class="portal small" href="<?= $h($accountPortal) ?>" rel="noopener">Account and password</a>
         <?php endif ?>
         <form method="post" action="/logout" class="inline-form">
           <input type="hidden" name="csrf" value="<?= $h((string) $csrf) ?>">
-          <button type="submit" class="btn">Log out</button>
+          <button type="submit" class="btn">Sign out</button>
         </form>
       <?php else: ?>
-        <a class="btn" href="/login<?= ($loginNext ?? '/') !== '/' && ($loginNext ?? '') !== '/login' ? '?next=' . $h(rawurlencode($loginNext)) : '' ?>" rel="nofollow">Log in</a>
+        <a class="btn" href="/login<?= ($loginNext ?? '/') !== '/' && ($loginNext ?? '') !== '/login' ? '?next=' . $h(rawurlencode($loginNext)) : '' ?>" rel="nofollow">Sign in</a>
       <?php endif ?>
     </div>
   </div>

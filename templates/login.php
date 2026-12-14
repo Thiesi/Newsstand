@@ -1,9 +1,9 @@
 <?php /** @var callable $h @var string $next @var string $error @var string $mainSite */ ?>
 <section class="wrap page-head form-page console narrow">
-  <div class="eyebrow">Log in</div>
-  <h1>Log in to post</h1>
+  <div class="eyebrow">Sign in</div>
+  <h1>Sign in to post</h1>
   <p class="form-error" role="alert"><?= $h($error) ?></p>
-  <p class="lead">You log in with your NETWORK XXIII account at the station's login page. Once logged in, you see full addresses and can post. Newsstand never sees your password.</p>
+  <p class="lead">You sign in with your NETWORK XXIII account at the station's sign-in page. Once signed in, you see full addresses and can post. Newsstand never sees your password.</p>
   <div class="actions">
     <a class="btn primary" href="/login<?= $next !== '/' ? '?next=' . $h(rawurlencode($next)) : '' ?>" rel="nofollow">Try again</a>
     <a class="btn" href="/">Back to the front page</a>

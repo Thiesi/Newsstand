@@ -6,7 +6,8 @@ $err = static fn (string $f): string => isset($errors[$f]) ? ' aria-invalid="tru
 ?>
 <section class="wrap page-head form-page console">
   <nav class="crumbs" aria-label="Breadcrumbs">
-    <a href="/browse">All</a> <span aria-hidden="true">›</span>
+    <a href="/">News</a> <span aria-hidden="true">›</span>
+    <a href="/browse">Groups</a> <span aria-hidden="true">›</span>
     <?php if (\Newsstand\Nntp\GroupName::isValid($form['group'])): ?>
       <a href="<?= $h(Html::groupUrl($form['group'])) ?>"><?= $h($form['group']) ?></a> <span aria-hidden="true">›</span>
     <?php endif ?>
@@ -64,9 +65,9 @@ $err = static fn (string $f): string => isset($errors[$f]) ? ' aria-invalid="tru
 
     <div class="actions">
       <button class="btn primary" type="submit">Post</button>
-      <?php if (\Newsstand\Nntp\GroupName::isValid($form['group'])): ?>
-        <a class="btn" href="<?= $h(Html::groupUrl($form['group'])) ?>">Cancel</a>
-      <?php endif ?>
+      <?php $validGroup = \Newsstand\Nntp\GroupName::isValid($form['group']); ?>
+      <a class="btn" href="<?= $h($validGroup && $isReply && ctype_digit($form['reply']) ? Html::articleUrl($form['group'], (int) $form['reply'])
+          : ($validGroup ? Html::groupUrl($form['group']) : '/browse')) ?>">Cancel</a>
     </div>
   </form>
 </section>

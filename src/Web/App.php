@@ -172,6 +172,14 @@ final class App
             error_log('Newsstand NNTP error: ' . $e->getMessage());
             $response = $this->error(503, 'News server unavailable', 'The news server is not answering right now. Please try again in a minute.');
             $response->headers['Retry-After'] = '60';
+        } catch (\Throwable $e) {
+            // Anything else is a bug: log it and still show a page with a way on, not a bare 500.
+            error_log('Newsstand error: ' . get_class($e) . ': ' . $e->getMessage() . ' at ' . $e->getFile() . ':' . $e->getLine());
+            try {
+                $response = $this->error(500, 'Something went wrong', 'This page could not be shown because of a problem on our side. Please try again in a minute.');
+            } catch (\Throwable) {
+                $response = new Response(500, "Something went wrong on News.NetWorkXXIII.de. Please try again in a minute.\n", ['Content-Type' => 'text/plain; charset=utf-8', 'Cache-Control' => 'no-store']);
+            }
         } finally {
             $this->client?->quit();
             $this->client = null;
@@ -324,7 +332,7 @@ final class App
         if ($error !== '' || $code === '') {
             // The user cancelled, or the account may not use the website (the login service refuses those).
             $this->loginLog->record('', $req->ip, 'failed: ' . ($error !== '' ? mb_substr($error, 0, 40) : 'no code'));
-            return $done($this->loginProblem('You were not logged in. If your account should have access to the website, ask the administrators.', 403, $next));
+            return $done($this->loginProblem('You were not signed in. If your account should have access to the website, ask the administrators.', 403, $next));
         }
         $wait = $this->throttle->take('login-callback:' . Throttle::ipKey($req->ip), [600 => 20]);
         if ($wait > 0) {
@@ -392,8 +400,8 @@ final class App
     private function loginProblem(string $message, int $status, string $next = '/'): Response
     {
         $r = $this->page('login', [
-            'title' => 'Log in',
-            'description' => 'Log in with your NETWORK XXIII account.',
+            'title' => 'Sign in',
+            'description' => 'Sign in with your NETWORK XXIII account.',
             'error' => $message,
             'next' => $next,
         ], $status);
@@ -500,7 +508,7 @@ final class App
     {
         $req = $this->request;
         if ($this->session === null) {
-            return $this->loginProblem('You were logged out, so nothing was posted. Please log in again.', 403, '/post?group=' . rawurlencode($req->field('group')));
+            return $this->loginProblem('You were signed out, so nothing was posted. Please sign in again.', 403, '/post?group=' . rawurlencode($req->field('group')));
         }
         $form = [];
         foreach (['group', 'reply', 'newsgroups', 'followup_to', 'subject', 'body', 'name'] as $f) {
@@ -564,7 +572,7 @@ final class App
                 $unreserve();
                 $this->sessions->destroy($this->sessionCookie);
                 $this->session = null;
-                $r = $this->composePage($form, ['form' => 'The news server did not accept your login, so nothing was posted. Your account may no longer have access to the website. Copy your text, then log in again.'], [], 403);
+                $r = $this->composePage($form, ['form' => 'The news server did not accept your login, so nothing was posted. Your account may no longer have access to the website. Copy your text, then sign in again.'], [], 403);
                 return $r->deleteCookie($this->sessionCookieName());
             }
             // Written before sending: a post must never reach INN without a trace in the log.
@@ -608,6 +616,8 @@ final class App
             'description' => 'Your article was sent.',
             'groups' => $groups,
             'moderated' => $moderated,
+            'replyTo' => $form['reply'] !== '' && ctype_digit($form['reply']) && GroupName::isValid($form['group'])
+                ? Html::articleUrl($form['group'], (int) $form['reply']) : null,
         ]);
         $r->headers['Cache-Control'] = 'no-store';
         return $r;
@@ -1021,8 +1031,13 @@ final class App
         $vars += [
             'siteUrl' => $this->config->string('site_url'),
             'mainSite' => $this->config->string('main_site_url'),
-            // The layout shows "Log in" or the user with a log-out button.
+            // The layout shows "Sign in", or the signed-in chip (short name, linking to the station account)
+            // and "Sign out". The short name is the display name the user posts under, else the address
+            // up to the @: the full address is never shown in the header.
             'currentUser' => $this->session?->user,
+            'userName' => $this->session === null ? null
+                : ($this->session->name !== '' ? $this->session->name : (strstr($this->session->user, '@', true) ?: $this->session->user)),
+            'accountUrl' => $this->config->string('oidc_issuer') !== '' ? rtrim($this->config->string('oidc_issuer'), '/') . '/account' : '',
             'accountPortal' => $this->config->string('account_portal_url'),
             'csrf' => $this->session?->csrf,
             'loginNext' => self::safeNext((string) parse_url($this->request->uri, PHP_URL_PATH)),
@@ -1038,7 +1053,23 @@ final class App
 
     private function error(int $status, string $title, string $message): Response
     {
-        $r = $this->page('error', ['title' => $title, 'description' => $title, 'message' => $message, 'status' => $status], $status);
+        // A way on from every error: try again (when the problem is temporary), back to the group the page
+        // belongs to (when that group exists), the group list and the News front page.
+        $uri = $this->request->uri;
+        $path = rawurldecode((string) parse_url($uri, PHP_URL_PATH));
+        $retry = $status >= 500 && $this->request->method === 'GET' ? self::safeNext($uri) : null;
+        $group = null;
+        if (preg_match('#^/g/([^/]+)/\d{1,15}(?:/raw)?$#D', $path, $m)) {
+            $group = $m[1];
+        } elseif ($path === '/post') {
+            parse_str((string) parse_url($uri, PHP_URL_QUERY), $q);
+            $group = is_string($q['group'] ?? null) ? $q['group'] : null;
+        }
+        if ($group !== null && (!GroupName::isValid($group) || $this->groupStatus($group) === null)) {
+            $group = null;
+        }
+        $r = $this->page('error', ['title' => $title, 'description' => $title, 'message' => $message, 'status' => $status,
+            'retry' => $retry, 'group' => $group], $status);
         $r->headers['Cache-Control'] = 'no-store';
         return $r;
     }

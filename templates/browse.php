@@ -11,7 +11,7 @@ $total = count($pager->children);
   <nav class="crumbs" aria-label="Breadcrumbs">
     <a href="/">News</a>
     <span aria-hidden="true">›</span>
-    <?php if ($parts === []): ?><span aria-current="page">All hierarchies</span><?php else: ?><a href="/browse">All</a><?php endif ?>
+    <?php if ($parts === []): ?><span aria-current="page">Groups</span><?php else: ?><a href="/browse">Groups</a><?php endif ?>
     <?php foreach ($parts as $i => $part): $p = implode('.', array_slice($parts, 0, $i + 1)); ?>
       <span aria-hidden="true">›</span>
       <?php if ($i === count($parts) - 1): ?><span aria-current="page"><?= $h($part) ?></span>

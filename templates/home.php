@@ -22,7 +22,7 @@ use Newsstand\Web\Html;
 
 <section class="wrap console" id="read" aria-labelledby="read-title">
   <h2 class="section-title" id="read-title">Read in the browser</h2>
-  <p class="lead">All <?= $built ? $h(Html::number((int) $meta['count'])) . ' ' : '' ?>groups on this server, no account needed. Log in with your NETWORK XXIII account to post.</p>
+  <p class="lead">All <?= $built ? $h(Html::number((int) $meta['count'])) . ' ' : '' ?>groups on this server, no account needed. Sign in with your NETWORK XXIII account to post.</p>
   <?= $view->render('partials/search-form', ['q' => '']) ?>
   <?php if (!$built): ?>
   <div class="tile"><p>The group list has not been built yet. Run <code>bin/refresh-groups.php</code>.</p></div>

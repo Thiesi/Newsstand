@@ -283,7 +283,10 @@ test('login: the central login round trip sets a session cookie, reveals address
 
     $page = $w->get('/g/de.test/7');
     ok(str_contains($page->body, 'jane.doe@example.com'), 'logged-in view shows the address');
-    ok(str_contains($page->body, 'me@example.com') && str_contains($page->body, 'Log out'), 'account bar');
+    ok(str_contains($page->body, 'Sign out'), 'account bar');
+    ok(str_contains($page->body, '<a class="btn who" href="https://login.example/account" title="Signed in as me · your account" aria-label="Signed in as me. Your account">'), 'signed-in chip with the short name, linking to the station account');
+    preg_match('#<header class="top">.*</header>#s', $page->body, $header);
+    ok(!str_contains($header[0] ?? '', 'me@example.com'), 'never the full address in the header');
     eq('private, no-cache', $page->headers['Cache-Control']);
     ok(str_contains($w->get('/g/de.test/7/raw')->body, 'jane.doe@example.com'), 'raw view');
 
@@ -302,7 +305,7 @@ test('login: forged, stale, cancelled and invalid callbacks are refused', functi
     $q = $w->startLogin();
     $r = $w->get('/login/callback?error=access_denied&state=' . rawurlencode($q['state']));
     eq(403, $r->status, 'cancelled, or no web access');
-    ok(str_contains($r->body, 'You were not logged in'));
+    ok(str_contains($r->body, 'You were not signed in'));
 
     $q = $w->startLogin();
     $w->idp->claims = ['nonce' => 'not-the-nonce'];
@@ -511,4 +514,51 @@ test('the login problem page links the privacy notice', function () {
     $body = (new PostingWorld())->get('/login/callback')->body;
     eq(2, substr_count($body, 'href="https://NetWorkXXIII.de/privacy/#dienst-usenet"'), 'page and footer');
     ok(str_contains($body, 'Newsstand never sees your password'));
+});
+
+test('signed-in chip: the display name the user posts under, else the address up to the @', function () {
+    $w = new PostingWorld();
+    $w->login('Jane.Roe@example.org');
+    ok(str_contains($w->get('/browse')->body, '<span class="who-name">jane.roe</span>'), 'address up to the @');
+    $w->post('/post', ['csrf' => $w->csrf(), 'group' => 'de.test', 'newsgroups' => 'de.test', 'subject' => 'Hi', 'body' => 'Hello', 'name' => 'Jane <Roe> & Co']);
+    $body = $w->get('/browse')->body;
+    ok(str_contains($body, '<span class="who-name">Jane &lt;Roe&gt; &amp; Co</span>'), 'the display name, escaped');
+    ok(str_contains($body, 'aria-label="Signed in as Jane &lt;Roe&gt; &amp; Co. Your account"'));
+});
+
+test('no dead ends: Cancel, the posted page and error pages always offer a way on', function () {
+    $w = new PostingWorld();
+    $w->login();
+    $body = $w->get('/post?group=de.test&reply=7')->body;
+    ok(str_contains($body, '<a class="btn" href="/g/de.test/7">Cancel</a>'), 'reply: Cancel goes back to the article');
+    ok(str_contains($w->get('/post?group=de.test')->body, '<a class="btn" href="/g/de.test">Cancel</a>'), 'new thread: back to the group');
+
+    $r = $w->post('/post', ['csrf' => $w->csrf(), 'group' => 'de.test', 'reply' => '7', 'newsgroups' => 'de.test', 'subject' => 'Re: Original', 'body' => 'Yes.', 'name' => '']);
+    ok(str_contains($r->body, '<a class="btn primary" href="/g/de.test/7">Back to the thread</a>'), 'posted reply: back to the thread');
+    ok(str_contains($r->body, 'href="/g/de.test">Go to de.test'));
+
+    $body = $w->get('/g/de.test/5')->body; // the fake news server does not answer for this one
+    ok(str_contains($body, 'href="/g/de.test">Back to de.test</a>'), 'article error: back to its group');
+    ok(str_contains($body, 'href="/">News front page</a>') && str_contains($body, 'href="/browse">Newsgroup list</a>'));
+    $body = $w->get('/nowhere')->body;
+    ok(!str_contains($body, 'Try again') && str_contains($body, 'href="/">News front page</a>'), 'a 404 offers no retry, but the way home');
+    ok(!str_contains($w->get('/g/no.such.group/1')->body, 'Back to no.such.group'), 'no way back to a group that does not exist');
+});
+
+test('no dead ends: a temporary failure offers Try again; an unexpected error still renders the error page', function () {
+    $var = tempDir();
+    $groups = new \Newsstand\Groups\GroupCache($var . '/cache');
+    $groups->store(['de.test' => [7, 1, 'y', 'Testing', 0]], time());
+    $make = fn (\Closure $connect) => new \Newsstand\Web\App(\Newsstand\Config::fromArray(['var_dir' => $var, 'site_url' => 'https://news.example']), $groups, $connect);
+
+    $app = $make(function (): never { throw new \Newsstand\Nntp\NntpException('down'); });
+    $r = $app->handle('GET', '/g/de.test?before=5');
+    eq(503, $r->status);
+    ok(str_contains($r->body, '<a class="btn primary" href="/g/de.test?before=5">Try again</a>'), 'Try again, same page');
+
+    $app = $make(function (): never { throw new \LogicException('a bug'); });
+    $r = $app->handle('GET', '/g/de.test');
+    eq(500, $r->status);
+    ok(str_contains($r->body, 'Something went wrong') && str_contains($r->body, 'href="/">News front page</a>'), 'error page, not a bare 500');
+    eq('no-store', $r->headers['Cache-Control']);
 });

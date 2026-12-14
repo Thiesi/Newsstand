@@ -56,9 +56,11 @@ test('front page: status.css and status.js are served from status/, data only wh
 
 test('front page: the reader links point at /browse, not at the status page', function () {
     $w = new PostingWorld();
-    ok(str_contains($w->get('/g/de.test')->body, '<a href="/browse">All</a>'), 'group breadcrumb');
-    ok(str_contains($w->get('/g/de.test/7')->body, '<a href="/browse">All</a>'), 'article breadcrumb');
-    ok(str_contains($w->get('/nowhere')->body, 'href="/browse">Go to the newsgroup list'), 'error page');
+    foreach (['/g/de.test' => 'group', '/g/de.test/7' => 'article', '/browse/de' => 'hierarchy'] as $uri => $what) {
+        preg_match('#<nav class="crumbs".*?</nav>#s', $w->get($uri)->body, $m);
+        ok(preg_match('#^<nav[^>]*>\s*<a href="/">News</a>\s*<span aria-hidden="true">›</span>\s*<a href="/browse">Groups</a>#', $m[0] ?? '') === 1, "$what breadcrumb: News › Groups");
+    }
+    ok(str_contains($w->get('/nowhere')->body, 'href="/browse">Newsgroup list'), 'error page');
     $nav = $w->get('/browse')->body;
     ok(str_contains($nav, '<a href="/browse">Groups</a>') && str_contains($nav, '<a href="/#status">Status</a>'), 'navigation');
 });

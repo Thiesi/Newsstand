@@ -47,7 +47,7 @@ test('silent login: no hint cookie, no redirect; with it, one prompt=none try th
 
     $r = $w->get('/g/de.test/7?ref=x');
     eq(200, $r->status, 'tried once: the page itself now, no loop');
-    ok(!str_contains($r->body, 'not logged in'), 'no error message');
+    ok(!str_contains($r->body, 'not signed in'), 'no error message');
     eq(200, $w->get('/')->status, 'and no more tries for now');
 });
 
