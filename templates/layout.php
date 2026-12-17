@@ -66,7 +66,7 @@ $main = rtrim($mainSite, '/');
 <footer>
   <div class="wrap">
     <div class="fine">
-      <span>Part of <a href="<?= $h($main) ?>/">NETWORK XXIII</a> · Channel 4 · Red sector</span>
+      <span>Part of <a href="<?= $h($main) ?>/">NETWORK XXIII</a> · Channel 7 · Red sector</span>
       <span>Usenet via news.networkxxiii.de · addresses are partly hidden</span>
       <span><a href="<?= $h($main) ?>/imprint/">Legal notice</a> · <a href="<?= $h($main) ?>/privacy/#dienst-usenet">Privacy</a></span>
     </div>

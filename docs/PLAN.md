@@ -127,7 +127,7 @@ Handoff from the main-site session ("NetWorkXXIII: dev: general"; repo https://g
 - **Skin and colour scheme:** ship `<html lang="en" data-skin="raza">` with no skin switcher. The site is dark only (`color-scheme: dark`) and has no light mode.
 - **Header and footer:** copy the **structure** (not the content) of `src/templates/base.html` in the main-site repo.
   - **Header:** the brand link to `https://NetWorkXXIII.de/` with `/networkxxiii-landscape.svg` at 48px high (alt "NETWORK XXIII"), plus `nav.main` with an `aria-label`.
-  - **Footer:** a line like "Part of NETWORK XXIII · Channel 4 · Red sector" fits.
+  - **Footer:** a line like "Part of NETWORK XXIII · Channel 7 · Red sector" fits.
 - **Never load `site.js`:** it expects the home page's data.
 - **Colour:** red `#cd2127` is reserved for the brand, the ticker and the 404 page. Use `--accent` for anything interactive.
 - **Language:** English with **British spelling**. In-universe labels ("channels", "On air") are fine in headings and empty states. Anything a user must act on (errors, security notices, forms) is plain English.
@@ -143,7 +143,7 @@ Handoff from the main-site session ("NetWorkXXIII: dev: general"; repo https://g
   - tabular numerals for counts and dates;
   - colour never the only status signal;
   - `viewport-fit=cover` with safe-area padding.
-- **Main-site link:** later, the home page's Usenet tile (`channels.json`, channel 4) will link to News. Tell the main-site session when there's something to link to; it will ask Thiesi before changing it.
+- **Main-site link:** later, the home page's Usenet tile (`channels.json`, channel 7) will link to News. Tell the main-site session when there's something to link to; it will ask Thiesi before changing it.
 
 ## Phases
 
