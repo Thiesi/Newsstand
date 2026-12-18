@@ -167,6 +167,11 @@ The Apache `Alias` for `/status/data/` stays in both setups. In development, set
   hierarchy pages two levels deep with at least 5 groups, built from the group cache and kept per cache
   build. Group and article pages are left
   out: each costs a news-server connection when not cached. `public/robots.txt` points at it.
+- **Thread navigation:** article pages show "Message 3 of 12 in this thread" with First, Previous,
+  Next and Last, above the headers and after the article, in the order of the thread list. It is built
+  from the overview of the 200-number block around the article, the block before and the two after,
+  cached per block and fetched within the page's one connection; when no connection is possible, old
+  copies are used or the bar is left out. A thread reaching beyond those blocks is shown in part.
 - **Crawlers and crowds:** `public/robots.txt` shuts AI and LLM crawlers out completely (Thiesi,
   2026-12-18); ordinary search engines keep the general rules. Readers who are not signed in leave
   `nntp_budget_reserved` tokens of the connection budget for signed-in readers, and count cached thread

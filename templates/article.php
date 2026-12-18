@@ -24,6 +24,8 @@ $rows = [
     <span aria-current="page" class="num">Article <?= $h($number) ?></span>
   </nav>
   <h1 class="article-subject"><?= $x($subject) ?></h1>
+  <?php $inThread = ($thread ?? null) !== null && $thread['count'] > 1 ?>
+  <?php if ($inThread): ?><?= $view->render('partials/thread-nav', ['group' => $group, 'number' => $number, 'thread' => $thread, 'label' => 'Thread', 'head' => true]) ?><?php endif ?>
 
   <dl class="headers">
     <?php foreach ($rows as $label => $value): if ($value === null || $value === '') continue; ?>
@@ -69,6 +71,8 @@ $rows = [
     </ul>
   </section>
   <?php endif ?>
+
+  <?php if ($inThread): ?><?= $view->render('partials/thread-nav', ['group' => $group, 'number' => $number, 'thread' => $thread, 'label' => 'Thread, after the article', 'head' => false]) ?><?php endif ?>
 
   <nav class="pager" aria-label="Article navigation">
     <?php if (($canPost ?? false) && !$tooLarge): ?>

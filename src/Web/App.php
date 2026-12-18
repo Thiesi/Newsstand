@@ -28,6 +28,7 @@ use Newsstand\Privacy\Obfuscator;
 use Newsstand\Text\Charset;
 use Newsstand\Text\Mailbox;
 use Newsstand\Threads\Threader;
+use Newsstand\Threads\ThreadNav;
 
 /**
  * Front controller. URLs use group name plus article number, never Message-IDs (which can contain
@@ -968,8 +969,10 @@ final class App
         // Anonymous article pages are the same for everyone, and decoding plus hiding addresses in a big
         // article costs real time without PCRE JIT. So the rendered page is cached as long as the article.
         $anonymous = $this->session === null && !$this->obfuscator->reveals();
-        // The key carries the code version, so a deploy that changes the layout is not hidden behind old pages.
-        $pageKey = "page\0article\0" . self::renderVersion() . "\0$group\0$number";
+        $thread = $this->threadNav($group, $number);
+        // The key carries the code version, so a deploy that changes the layout is not hidden behind old
+        // pages, and the thread links, so a new reply shows up in them.
+        $pageKey = "page\0article\0" . self::renderVersion() . "\0$group\0$number\0" . md5((string) json_encode($thread));
         if ($anonymous) {
             $hit = $this->cache->get($pageKey);
             if ($hit !== null && $hit[1] <= $this->fresh('article') && is_string($hit[0]['html'] ?? null)) {
@@ -1000,6 +1003,7 @@ final class App
             'moderated' => $status === 'm',
             'canPost' => in_array($status, ['y', 'm'], true),
             'staleAge' => $staleAge,
+            'thread' => $thread,
         ]);
         if ($anonymous && $staleAge === null && $response->status === 200) {
             $this->cache->put($pageKey, ['html' => $response->body]);
@@ -1040,6 +1044,66 @@ final class App
         });
     }
 
+    /** Article numbers per cached overview block for thread navigation. */
+    private const THREAD_BLOCK = 200;
+
+    /**
+     * First, previous, next and last article in this article's thread (see Threads\ThreadNav), from the
+     * overview of the block of 200 article numbers around it, the one before and the two after (replies
+     * come later). Blocks are cached and shared by all articles in them; a block that can no longer grow
+     * stays fresh as long as an article. Navigation is a convenience: when a block cannot be had (budget
+     * empty, server down), it is left out, and the page is shown anyway. Never more than the page's one
+     * connection.
+     *
+     * @return array{position: int, count: int, first: int, prev: ?int, next: ?int, last: int, complete: bool}|null
+     */
+    private function threadNav(string $group, int $number): ?array
+    {
+        $k = intdiv($number, self::THREAD_BLOCK);
+        $entries = [];
+        $offline = false;
+        for ($b = max(0, $k - 1); $b <= $k + 2; $b++) {
+            $key = "thread\0$group\0$b";
+            $peek = $this->cache->get($key);
+            $fresh = ($peek[0]['closed'] ?? false) === true ? $this->fresh('article') : $this->fresh('overview');
+            if ($offline) {
+                $data = $peek[0] ?? []; // no connection now: make do with the copies there are
+            } else {
+                try {
+                    [$data] = $this->cached($key, $fresh, fn (): array => $this->overviewBlock($group, $b), false);
+                } catch (BudgetExhausted | NntpException) {
+                    $offline = true;
+                    continue;
+                }
+            }
+            foreach ($data['entries'] ?? [] as $e) {
+                $entries[] = OverviewEntry::fromArray($e);
+            }
+        }
+        return ThreadNav::find($entries, $number);
+    }
+
+    /** @return array<mixed> */
+    private function overviewBlock(string $group, int $block): array
+    {
+        $client = $this->client();
+        try {
+            $info = $client->group($group);
+        } catch (NntpException $e) {
+            if ($e->isNoSuchGroup()) {
+                return ['missing' => true];
+            }
+            throw $e;
+        }
+        $end = $block * self::THREAD_BLOCK + self::THREAD_BLOCK - 1;
+        $low = max($block * self::THREAD_BLOCK, $info['low'], 1);
+        $high = min($end, $info['high']);
+        return [
+            'entries' => $info['count'] > 0 && $low <= $high ? array_map(static fn ($e) => $e->toArray(), $client->over($low, $high)) : [],
+            'closed' => $end < $info['high'], // numbers only grow: no new article can land in this block
+        ];
+    }
+
     /**
      * Valid name, and listed in the group cache when there is one. Unknown groups get a 404 without
      * spending an NNTP connection (groups created since the last refresh appear within 15 minutes).
@@ -1057,11 +1121,13 @@ final class App
      * @param \Closure(): array<mixed> $fetch
      * @return array{0: array<mixed>, 1: int|null} the data, and its age when served stale
      */
-    private function cached(string $key, int $fresh, \Closure $fetch): array
+    private function cached(string $key, int $fresh, \Closure $fetch, bool $countHit = true): array
     {
         $hit = $this->cache->get($key);
         if ($hit !== null && $hit[1] <= (isset($hit[0]['missing']) ? min($fresh, 60) : $fresh)) {
-            $this->count('hit');
+            if ($countHit) {
+                $this->count('hit');
+            }
             return [$hit[0], null];
         }
         try {
@@ -1071,7 +1137,9 @@ final class App
                 if ($e instanceof NntpException) {
                     error_log('Newsstand NNTP error, serving a cached copy: ' . $e->getMessage());
                 }
-                $this->count('stale');
+                if ($countHit) {
+                    $this->count('stale');
+                }
                 return [$hit[0], $hit[1]];
             }
             throw $e;
