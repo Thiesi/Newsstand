@@ -138,7 +138,9 @@ test('decoding is correct in the rendered article (spot checks)', function () {
 test('article content is escaped and links are safe', function () {
     $r = renderFixture(fixture('articles/12-xss-attempt.txt'));
     foreach ($r as $page => $response) {
-        ok(!preg_match('/<script/i', $response->body), "$page: script tag");
+        // Article pages carry exactly one script of their own, reader.js; nothing from the article.
+        $own = preg_replace('#<script src="/reader\.js\?v=[0-9a-f]+" defer></script>#', '', $response->body, 1);
+        ok(!preg_match('/<script/i', $own), "$page: script tag");
         ok(!preg_match('/<img src=x/i', $response->body), "$page: img tag");
         ok(!preg_match('/href="javascript:/i', $response->body), "$page: javascript link");
         ok(str_contains($response->headers['Content-Security-Policy'], "default-src 'none'"), "$page: CSP");

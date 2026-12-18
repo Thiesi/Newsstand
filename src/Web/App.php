@@ -760,7 +760,7 @@ final class App
             'cache' => $this->groups,
         ]);
         if ($status !== null) {
-            // Only this page runs JavaScript (status.js fetches /status/data/); the reader pages have none.
+            // This page runs status.js, which fetches /status/data/. Article pages run reader.js (see withScript()).
             $main = rtrim($this->config->string('main_site_url'), '/');
             $login = $this->config->string('oidc_issuer') !== '' ? ' ' . self::origin($this->config->string('oidc_issuer')) : '';
             $r->headers['Content-Security-Policy'] = "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self' $main; "
@@ -799,7 +799,7 @@ final class App
     {
         $root = dirname(__DIR__, 2);
         $stamp = '';
-        foreach (['public/app.css', 'status/status.css', 'status/status.js', 'status/console.css'] as $file) {
+        foreach (['public/app.css', 'public/reader.js', 'status/status.css', 'status/status.js', 'status/console.css'] as $file) {
             $stamp .= (string) @filemtime("$root/$file") . (string) @filesize("$root/$file") . ',';
         }
         return substr(hash('sha256', $stamp), 0, 10);
@@ -972,12 +972,12 @@ final class App
         $thread = $this->threadNav($group, $number);
         // The key carries the code version, so a deploy that changes the layout is not hidden behind old
         // pages, and the thread links, so a new reply shows up in them.
-        $pageKey = "page\0article\0" . self::renderVersion() . "\0$group\0$number\0" . md5((string) json_encode($thread));
+        $pageKey = "page\0article\0" . self::renderVersion() . "\0$group\0$number\0" . md5((string) json_encode($thread === null ? null : array_diff_key($thread, ['root' => 1])));
         if ($anonymous) {
             $hit = $this->cache->get($pageKey);
             if ($hit !== null && $hit[1] <= $this->fresh('article') && is_string($hit[0]['html'] ?? null)) {
                 $this->count('hit');
-                return new Response(200, $hit[0]['html'], ['Content-Type' => 'text/html; charset=utf-8']);
+                return $this->withScript(new Response(200, $hit[0]['html'], ['Content-Type' => 'text/html; charset=utf-8']));
             }
         }
         [$data, $staleAge] = $this->articleData($group, $number);
@@ -1004,11 +1004,12 @@ final class App
             'canPost' => in_array($status, ['y', 'm'], true),
             'staleAge' => $staleAge,
             'thread' => $thread,
+            'readerScript' => true,
         ]);
         if ($anonymous && $staleAge === null && $response->status === 200) {
             $this->cache->put($pageKey, ['html' => $response->body]);
         }
-        return $response;
+        return $this->withScript($response);
     }
 
     /**
@@ -1254,6 +1255,19 @@ final class App
     {
         $parts = parse_url($url);
         return ($parts['scheme'] ?? 'https') . '://' . ($parts['host'] ?? '') . (isset($parts['port']) ? ':' . $parts['port'] : '');
+    }
+
+    /**
+     * Article pages load reader.js (keyboard shortcuts) and nothing else: script-src 'self', no connect-src.
+     * Everything on them works without it.
+     */
+    private function withScript(Response $r): Response
+    {
+        $main = rtrim($this->config->string('main_site_url'), '/');
+        $login = $this->config->string('oidc_issuer') !== '' ? ' ' . self::origin($this->config->string('oidc_issuer')) : '';
+        $r->headers['Content-Security-Policy'] = "default-src 'none'; script-src 'self'; style-src 'self' $main; font-src $main; img-src 'self' $main; "
+            . "form-action 'self'$login; base-uri 'none'; frame-ancestors 'none'";
+        return $r;
     }
 
     private function withHeaders(Response $r): Response

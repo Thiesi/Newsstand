@@ -75,8 +75,18 @@ nav.main.news-nav a { display: inline-flex; align-items: center; min-height: 44p
 .thread-pos { margin: 0; color: var(--muted); font-family: var(--mono); }
 .thread-btns { display: flex; flex-wrap: wrap; gap: 8px; }
 .thread-btns .btn[aria-disabled="true"] { opacity: .4; cursor: default; }
-.thread-btns .arrow:first-child { margin-right: .5em; }
-.thread-btns .arrow:last-child { margin-left: .5em; }
+.thread-btns .arrow.l { margin-right: .5em; }
+.thread-btns .arrow.r { margin-left: .5em; }
+/* keyboard hints: only when reader.js runs, and not on touch screens */
+.btn kbd { display: none; }
+@media (hover: hover) and (pointer: fine) { html.keys .btn kbd { display: inline; } }
+.thread-btns .btn[aria-disabled="true"] kbd { visibility: hidden; }
+/* the whole thread, after the article */
+.thread-tree { margin-top: 16px; }
+.thread-tree > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; gap: 8px; font-family: var(--display); font-weight: 600; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; }
+.thread-tree > summary .muted { text-transform: none; letter-spacing: 0; font-family: var(--mono); font-weight: 400; }
+.thread-tree .threads { margin-top: 4px; }
+.post .subj.current { font-weight: 600; color: var(--fg); padding-left: 10px; border-left: 3px solid var(--accent); }
 .thread-btns .btn[aria-disabled="true"]:hover { border-color: var(--line); }
 @media (max-width: 620px) {
   .thread-nav { flex-direction: column; align-items: stretch; }

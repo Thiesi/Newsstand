@@ -119,7 +119,8 @@ the configured server: it is rationed to about 10 connections a minute.
   - every post is logged in `var/log/posts.log` (time, user, visitor IP, Message-ID, groups), and every
     login in `var/log/logins.log` (time, address, visitor IP, result), since INN only sees
     `127.0.0.1`. Tokens are never logged.
-- **Web protections:** a strict Content-Security-Policy with no JavaScript, CSRF tokens plus an Origin
+- **Web protections:** a strict Content-Security-Policy with no JavaScript (article pages allow only
+  their own `reader.js`, for keyboard shortcuts, without any fetching), CSRF tokens plus an Origin
   check on every form, and `__Host-` cookies. Logged-in pages are never publicly cacheable.
 
 ## Status page
@@ -172,6 +173,9 @@ The Apache `Alias` for `/status/data/` stays in both setups. In development, set
   from the overview of the 200-number block around the article, the block before and the two after,
   cached per block and fetched within the page's one connection; when no connection is possible, old
   copies are used or the bar is left out. A thread reaching beyond those blocks is shown in part.
+  After the article, the whole thread follows as a tree with the current message marked (folded when
+  it has more than 25 messages). `public/reader.js` adds keys: N next, P previous, F first, L last,
+  R reply, U back to the group; each follows a link on the page, so all of it works without the script.
 - **Crawlers and crowds:** `public/robots.txt` shuts AI and LLM crawlers out completely (Thiesi,
   2026-12-18); ordinary search engines keep the general rules. Readers who are not signed in leave
   `nntp_budget_reserved` tokens of the connection budget for signed-in readers, and count cached thread

@@ -19,6 +19,9 @@ $main = rtrim($mainSite, '/');
 <link rel="stylesheet" href="/status.css<?= $v ?>">
 <script src="/status.js<?= $v ?>" defer></script>
 <?php endif ?>
+<?php if ($readerScript ?? false): ?>
+<script src="/reader.js<?= $v ?>" defer></script>
+<?php endif ?>
 <link rel="stylesheet" href="/console.css<?= $v ?>">
 </head>
 <body<?= ($statusAssets ?? false) ? ' data-src="/status/data/"' : '' ?>>

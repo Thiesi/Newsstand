@@ -74,14 +74,23 @@ $rows = [
 
   <?php if ($inThread): ?><?= $view->render('partials/thread-nav', ['group' => $group, 'number' => $number, 'thread' => $thread, 'label' => 'Thread, after the article', 'head' => false]) ?><?php endif ?>
 
+  <?php if ($inThread): ?>
+  <details class="thread-tree"<?= $thread['count'] <= 25 ? ' open' : '' ?>>
+    <summary>Whole thread <span class="muted num small">· <?= $h($thread['count']) ?> messages<?= $thread['complete'] ? '' : ' found here' ?></span></summary>
+    <ul class="threads">
+      <li class="thread"><?= $view->render('partials/thread-node', ['node' => $thread['root'], 'group' => $group, 'depth' => 0, 'current' => $number]) ?></li>
+    </ul>
+  </details>
+  <?php endif ?>
+
   <nav class="pager" aria-label="Article navigation">
     <?php if (($canPost ?? false) && !$tooLarge): ?>
-      <a class="btn primary" href="/post?group=<?= $h(rawurlencode($group)) ?>&amp;reply=<?= $h($number) ?>" rel="nofollow">Reply</a>
+      <a class="btn primary" href="/post?group=<?= $h(rawurlencode($group)) ?>&amp;reply=<?= $h($number) ?>" rel="nofollow" data-key="r" title="Reply (key R)">Reply<kbd aria-hidden="true">R</kbd></a>
     <?php endif ?>
     <?php if (($currentUser ?? null) !== null): ?>
       <a class="btn" href="<?= $h(Html::articleUrl($group, $number)) ?>/raw">Raw article</a>
     <?php endif ?>
     <a class="btn" href="<?= $h(Html::groupUrl($group, $number + 1)) ?>">Show in thread list</a>
-    <a class="btn" href="<?= $h(Html::groupUrl($group)) ?>">Back to <?= $h($group) ?></a>
+    <a class="btn" href="<?= $h(Html::groupUrl($group)) ?>" data-key="u" title="Back to the group (key U)">Back to <?= $h($group) ?><kbd aria-hidden="true">U</kbd></a>
   </nav>
 </article>

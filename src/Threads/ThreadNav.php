@@ -17,8 +17,8 @@ final class ThreadNav
 {
     /**
      * @param list<OverviewEntry> $entries
-     * @return array{position: int, count: int, first: int, prev: ?int, next: ?int, last: int, complete: bool}|null
-     *         null when the article is not among the entries
+     * @return array{position: int, count: int, first: int, prev: ?int, next: ?int, last: int, complete: bool, order: list<int>, root: ThreadNode}|null
+     *         null when the article is not among the entries; order is every article number in reading order
      */
     public static function find(array $entries, int $number): ?array
     {
@@ -37,6 +37,8 @@ final class ThreadNav
                 'next' => $order[$i + 1] ?? null,
                 'last' => $order[count($order) - 1],
                 'complete' => $root->entry !== null && $root->entry->references === [],
+                'order' => $order,
+                'root' => $root,
             ];
         }
         return null;

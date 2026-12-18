@@ -27,8 +27,10 @@ test('thread nav: reading order is the thread list order, depth first', function
         navEntry(205, '<b@example.com>', ['<r@example.com>', '<a@example.com>']),
         navEntry(230, '<c@example.com>', ['<r@example.com>']),
     ];
-    eq(['position' => 2, 'count' => 4, 'first' => 150, 'prev' => 150, 'next' => 205, 'last' => 230, 'complete' => true], ThreadNav::find($entries, 199));
-    eq(['position' => 3, 'count' => 4, 'first' => 150, 'prev' => 199, 'next' => 230, 'last' => 230, 'complete' => true], ThreadNav::find($entries, 205), 'a reply to a reply comes before the next reply to the root');
+    $nav = static fn (int $n): ?array => ($r = ThreadNav::find($entries, $n)) === null ? null : array_diff_key($r, ['root' => 1]);
+    eq(['position' => 2, 'count' => 4, 'first' => 150, 'prev' => 150, 'next' => 205, 'last' => 230, 'complete' => true, 'order' => [150, 199, 205, 230]], $nav(199));
+    eq(['position' => 3, 'count' => 4, 'first' => 150, 'prev' => 199, 'next' => 230, 'last' => 230, 'complete' => true, 'order' => [150, 199, 205, 230]], $nav(205), 'a reply to a reply comes before the next reply to the root');
+    eq(150, ThreadNav::find($entries, 205)['root']->entry->number, 'the root node, for the tree');
     eq(null, ThreadNav::find($entries, 999), 'not among the entries');
     eq(1, ThreadNav::find($entries, 160)['count'], 'a lone article is a thread of one');
     // Without the root, the thread starts at its earliest known reply and is marked incomplete.
@@ -82,16 +84,18 @@ test('article page: thread links above and below, across blocks, within the page
     eq(200, $r->status);
     eq(1, $n, 'thread blocks and the article share one connection');
     eq(2, substr_count($r->body, 'Message 2 of 4 in this thread'), 'above the headers and after the article');
-    ok(str_contains($r->body, '<a class="btn" href="/g/de.thread/150" title="First message in this thread">'));
-    ok(str_contains($r->body, 'href="/g/de.thread/150" title="Previous message in this thread" rel="prev"'));
-    ok(str_contains($r->body, 'href="/g/de.thread/205" title="Next message in this thread" rel="next"'));
-    ok(str_contains($r->body, 'href="/g/de.thread/230" title="Last message in this thread"'));
+    ok(str_contains($r->body, '<a class="btn" href="/g/de.thread/150" title="First message in this thread (key F)" data-key="f">'));
+    ok(str_contains($r->body, 'href="/g/de.thread/150" title="Previous message in this thread (key P)" rel="prev" data-key="p"'));
+    ok(str_contains($r->body, 'href="/g/de.thread/205" title="Next message in this thread (key N)" rel="next" data-key="n"'));
+    ok(str_contains($r->body, 'href="/g/de.thread/230" title="Last message in this thread (key L)" data-key="l"'));
+    eq(1, substr_count($r->body, 'data-key="n"'), 'one link per key: the bar after the article has none');
+    ok(str_contains($r->body, 'href="/g/de.thread/205" title="Next message in this thread (key N)" rel="next">'), 'the second bar links without a key');
 
     $first = $app->handle('GET', '/g/de.thread/150');
     eq(2, $n, 'the blocks come from the cache');
     ok(str_contains($first->body, '<span class="btn" aria-disabled="true" title="First message in this thread">'), 'no link to itself');
     ok(str_contains($first->body, '<span class="btn" aria-disabled="true" title="Previous message in this thread">'));
-    ok(str_contains($first->body, 'href="/g/de.thread/199" title="Next message in this thread" rel="next"'));
+    ok(str_contains($first->body, 'href="/g/de.thread/199" title="Next message in this thread (key N)" rel="next"'));
 
     $alone = $app->handle('GET', '/g/de.thread/160');
     eq(200, $alone->status);
@@ -106,6 +110,7 @@ test('article page: a new reply shows in the thread links of the cached anonymou
     $articles[240] = ['<d@example.com>', ['<r@example.com>']];
     $r = $app->handle('GET', '/g/de.thread/199');
     ok(str_contains($r->body, 'Message 2 of 5') && str_contains($r->body, 'href="/g/de.thread/240" title="Last message'), 'new last message');
+    ok(str_contains($r->body, '5 messages'), 'and in the tree');
 });
 
 test('article page: without a connection the thread links use old copies, or are left out', function () {
@@ -130,4 +135,43 @@ test('article page: without a connection the thread links use old copies, or are
     eq(200, $r->status, 'the article itself is still cached');
     ok(!str_contains($r->body, 'thread-nav'), 'no thread bar rather than no page');
     eq(1, $n, 'no connection without a token');
+});
+
+test('article page: the whole thread as a tree, the current message marked, closed when long', function () {
+    $n = 0;
+    $articles = threadArticles();
+    $app = threadApp(tempDir(), $n, $articles);
+    $r = $app->handle('GET', '/g/de.thread/205');
+    ok(str_contains($r->body, '<details class="thread-tree" open>'), 'open for a short thread');
+    ok(str_contains($r->body, '· 4 messages'));
+    ok(str_contains($r->body, '<span class="subj current" aria-current="page">Subject 205</span>'), 'the current message is marked, not linked');
+    foreach ([150, 199, 230] as $other) {
+        ok(str_contains($r->body, '<a class="subj" href="/g/de.thread/' . $other . '">Subject ' . $other . '</a>'), "links $other");
+    }
+    ok(!str_contains($r->body, 'Subject 160'), 'other threads are left out');
+    ok(strpos($r->body, 'Subject 199</a>') < strpos($r->body, 'Subject 205</span>') && strpos($r->body, 'Subject 205</span>') < strpos($r->body, 'Subject 230</a>'), 'thread order');
+
+    for ($i = 300; $i < 330; $i++) {
+        $articles[$i] = ["<m$i@example.com>", ['<r@example.com>']];
+    }
+    $app = threadApp(tempDir(), $n, $articles);
+    $long = $app->handle('GET', '/g/de.thread/205');
+    ok(str_contains($long->body, '<details class="thread-tree">') && str_contains($long->body, '· 34 messages'), 'closed for a long thread');
+});
+
+test('article page: keyboard shortcuts through reader.js, allowed by the CSP of article pages only', function () {
+    $n = 0;
+    $articles = threadArticles();
+    $app = threadApp(tempDir(), $n, $articles, ['site_url' => 'https://news.example']);
+    foreach ([1, 2] as $round) { // rendered, then from the page cache
+        $r = $app->handle('GET', '/g/de.thread/199');
+        ok(preg_match('#<script src="/reader\.js\?v=[0-9a-f]+" defer></script>#', $r->body) === 1, "script tag ($round)");
+        ok(str_contains($r->headers['Content-Security-Policy'], "script-src 'self';"), "CSP allows own scripts ($round)");
+        ok(!str_contains($r->headers['Content-Security-Policy'], 'connect-src'), 'but no fetching');
+    }
+    ok(str_contains($r->body, 'data-key="u"'), 'up to the group');
+    $group = $app->handle('GET', '/g/de.thread');
+    ok(!str_contains($group->body, 'reader.js') && !str_contains($group->headers['Content-Security-Policy'], 'script-src'), 'other reader pages run no script');
+    $js = (string) file_get_contents(dirname(__DIR__) . '/public/reader.js');
+    ok(!str_contains($js, 'fetch') && !str_contains($js, 'XMLHttpRequest') && !str_contains($js, 'localStorage') && !str_contains($js, 'cookie'), 'reader.js only follows links');
 });
