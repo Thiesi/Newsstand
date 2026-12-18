@@ -173,6 +173,9 @@ The Apache `Alias` for `/status/data/` stays in both setups. In development, set
   lists and articles as fresh for longer (`cache_fresh_*_anonymous`). A swarm of scrapers on many
   addresses then gets "Busy right now" on uncached pages, but signed-in readers and posting still
   connect. Rendered anonymous article pages are cached per code version, so a deploy shows at once.
+  `php bin/budget-stats.php [--hours=24]` shows, per hour and for anonymous and signed-in readers,
+  how reading pages were served: cache hit, new connection, old copy, busy or server down. The
+  counts live in `var/budget-stats/` (numbers only, one file per UTC day, kept 14 days).
 - **Without JavaScript**, the live blocks stay hidden and the page links the raw files. The contact
   address is not in the HTML: the page shows "news at networkxxiii.de", and `status.js` builds the
   `mailto:` link.

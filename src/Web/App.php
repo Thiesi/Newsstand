@@ -11,6 +11,7 @@ use Newsstand\Config;
 use Newsstand\Groups\GroupCache;
 use Newsstand\Mime\Article;
 use Newsstand\Nntp\BudgetExhausted;
+use Newsstand\Nntp\BudgetStats;
 use Newsstand\Nntp\Client;
 use Newsstand\Nntp\ConnectionBudget;
 use Newsstand\Nntp\GroupName;
@@ -60,6 +61,7 @@ final class App
     private Obfuscator $obfuscator;
     private readonly ResponseCache $cache;
     private readonly ConnectionBudget $budget;
+    private readonly BudgetStats $stats;
     private readonly SessionStore $sessions;
     private readonly Throttle $throttle;
     private readonly PostLog $postLog;
@@ -88,6 +90,7 @@ final class App
         $var = $config->string('var_dir');
         $this->cache = new ResponseCache($var . '/nntp-cache');
         $this->budget = new ConnectionBudget($var . '/nntp-budget', $config->int('nntp_budget_per_minute'), $config->int('nntp_budget_burst'));
+        $this->stats = new BudgetStats($var . '/budget-stats');
         $sessionDir = $config->string('session_dir');
         $this->sessions = new SessionStore($sessionDir !== '' ? $sessionDir : $var . '/sessions', $config->int('session_idle'), $config->int('session_lifetime'));
         $this->throttle = new Throttle($var . '/throttle');
@@ -169,12 +172,14 @@ final class App
                 default => $this->error(404, 'Not found', 'There is nothing on this frequency.'),
             };
         } catch (BudgetExhausted $e) {
+            $this->count('busy');
             $response = $this->error(503, 'Busy right now', $this->session === null
                 ? 'A lot of people are reading at the moment. Please try again in a minute, or sign in: signed-in readers have a share of the news server kept for them.'
                 : 'A lot of people are reading at the moment. Please try again in a minute.');
             $response->headers['Retry-After'] = (string) max(1, $e->retryAfter);
         } catch (NntpException $e) {
             error_log('Newsstand NNTP error: ' . $e->getMessage());
+            $this->count('down');
             $response = $this->error(503, 'News server unavailable', 'The news server is not answering right now. Please try again in a minute.');
             $response->headers['Retry-After'] = '60';
         } catch (\Throwable $e) {
@@ -968,6 +973,7 @@ final class App
         if ($anonymous) {
             $hit = $this->cache->get($pageKey);
             if ($hit !== null && $hit[1] <= $this->fresh('article') && is_string($hit[0]['html'] ?? null)) {
+                $this->count('hit');
                 return new Response(200, $hit[0]['html'], ['Content-Type' => 'text/html; charset=utf-8']);
             }
         }
@@ -1055,6 +1061,7 @@ final class App
     {
         $hit = $this->cache->get($key);
         if ($hit !== null && $hit[1] <= (isset($hit[0]['missing']) ? min($fresh, 60) : $fresh)) {
+            $this->count('hit');
             return [$hit[0], null];
         }
         try {
@@ -1064,12 +1071,23 @@ final class App
                 if ($e instanceof NntpException) {
                     error_log('Newsstand NNTP error, serving a cached copy: ' . $e->getMessage());
                 }
+                $this->count('stale');
                 return [$hit[0], $hit[1]];
             }
             throw $e;
         }
         $this->cache->put($key, $value);
         return [$value, null];
+    }
+
+    /** Hourly numbers for bin/budget-stats.php: signed in or not, and how the page was served. */
+    private function count(string $kind): void
+    {
+        try {
+            $this->stats->count($this->session !== null, $kind);
+        } catch (\Throwable) {
+            // counting never breaks a page
+        }
     }
 
     /**
@@ -1108,6 +1126,7 @@ final class App
             if (!$this->budget->take(null, $keep)) {
                 throw new BudgetExhausted($this->budget->secondsUntilToken(null, $keep));
             }
+            $this->count('taken');
             $this->client = ($this->connect)();
         }
         return $this->client;

@@ -583,3 +583,35 @@ test('anonymous crowds: longer cache for them, and a share of the budget only si
     eq(3, count($w->transports), 'a signed-in reader gets a fresh list from the reserve');
     ok(!str_contains($mine->body, 'saved copy'));
 });
+
+test('budget stats: hourly numbers per kind, signed in or not, nothing else', function () {
+    $w = new PostingWorld(['nntp_budget_burst' => 5, 'nntp_budget_reserved' => 3, 'nntp_budget_per_minute' => 1,
+        'cache_fresh_overview' => -1, 'cache_fresh_overview_anonymous' => 600]);
+    $w->get('/g/de.test');       // taken
+    $w->get('/g/de.test');       // hit
+    $w->get('/g/de.test/7');     // taken
+    $w->get('/g/de.test/7');     // hit (rendered page)
+    $w->get('/g/de.test/6');     // busy
+    $w->login();
+    $w->get('/g/de.test');       // signed: taken
+    $hours = (new \Newsstand\Nntp\BudgetStats($w->var . '/budget-stats'))->hours(1);
+    $row = array_values($hours)[0];
+    eq(['hit' => 2, 'taken' => 2, 'stale' => 0, 'busy' => 1, 'down' => 0], $row['anon']);
+    eq(['hit' => 0, 'taken' => 1, 'stale' => 0, 'busy' => 0, 'down' => 0], $row['signed']);
+    $raw = (string) file_get_contents(glob($w->var . '/budget-stats/*.json')[0]);
+    ok(!str_contains($raw, '192.0.2') && !str_contains($raw, 'example') && !str_contains($raw, 'de.test'), 'numbers only');
+});
+
+test('budget stats: files older than 14 days are deleted when a new day starts', function () {
+    $dir = tempDir();
+    $s = new \Newsstand\Nntp\BudgetStats($dir);
+    $day = 86400;
+    $t0 = 1_800_000_000;
+    $s->count(false, 'hit', $t0);
+    $s->count(false, 'nonsense', $t0);
+    $s->count(true, 'busy', $t0 + 3600);
+    $hours = $s->hours(2, $t0 + 3600);
+    eq(1, array_values($hours)[0]['anon']['hit'] + array_values($hours)[1]['anon']['hit']);
+    $s->count(false, 'hit', $t0 + 15 * $day);
+    eq(1, count(glob("$dir/*.json")), 'the old day is gone');
+});
