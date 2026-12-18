@@ -103,6 +103,40 @@ test('sitemap: front page, group list and the larger top hierarchies, from the g
     ok(str_contains($robots, "Disallow: /login\n") && str_contains($robots, "Disallow: /search\n"), 'Disallow rules kept');
 });
 
+test('robots.txt: AI crawlers are shut out completely, search engines keep the general rules', function () {
+    // Group the file the way crawlers do: consecutive User-agent lines share the rules after them.
+    $groups = [];
+    $agents = [];
+    $inRules = false;
+    foreach (file(dirname(__DIR__) . '/public/robots.txt', FILE_IGNORE_NEW_LINES) as $line) {
+        $line = trim(preg_replace('/#.*/', '', $line));
+        if (!preg_match('/^([A-Za-z-]+)\s*:\s*(.*)$/', $line, $m)) {
+            continue;
+        }
+        if (strcasecmp($m[1], 'User-agent') === 0) {
+            if ($inRules) {
+                $agents = [];
+                $inRules = false;
+            }
+            $agents[] = strtolower($m[2]);
+            $groups[strtolower($m[2])] = [];
+        } elseif (strcasecmp($m[1], 'Disallow') === 0) {
+            $inRules = true;
+            foreach ($agents as $a) {
+                $groups[$a][] = $m[2];
+            }
+        }
+    }
+    $ai = ['ClaudeBot', 'anthropic-ai', 'Claude-Web', 'GPTBot', 'ChatGPT-User', 'OAI-SearchBot', 'meta-externalagent',
+        'meta-externalfetcher', 'FacebookBot', 'Google-Extended', 'Applebot-Extended', 'CCBot', 'Bytespider',
+        'PerplexityBot', 'Amazonbot', 'cohere-ai', 'Diffbot', 'ImagesiftBot', 'Omgilibot', 'Timpibot'];
+    foreach ($ai as $bot) {
+        eq(['/'], $groups[strtolower($bot)] ?? null, $bot . ' is disallowed everywhere');
+    }
+    ok(!isset($groups['googlebot']) && !isset($groups['bingbot']), 'search engines have no group of their own');
+    ok(!in_array('/', $groups['*'], true), 'the general group does not shut everyone out');
+});
+
 test('sitemap: a cached copy from an older selection is not served', function () {
     $w = new PostingWorld();
     $meta = (new \Newsstand\Groups\GroupCache($w->var . '/cache'))->meta();
