@@ -3,6 +3,10 @@
 Status: **proposal, not decided.** For Thiesi and "Roanoke: ops" to decide whether it is worth building.
 Written 2026-12-18.
 
+**Recommended first step, agreed with ops:** run `nnrpd` as its own daemon on loopback (see
+[the first step](#first-step-nnrpd-as-its-own-daemon) at the end). Build the pool below only if starting a
+connection per page still turns out to cost too much after that.
+
 ## The problem
 
 Each page that needs the news server opens a new connection to `127.0.0.1:119`. inetd starts a fresh
@@ -62,7 +66,9 @@ working as it is; only the transport underneath changes.
 The pool opens upstream connections through its own limiter: **at most 10 new ones a minute**, with
 back-off when the server refuses. That covers start-up, reconnects after errors, and connections nnrpd
 closes as idle. To keep idle connections from being closed, it sends `DATE` on any connection idle for
-5 minutes. Ops: please check that this is below INN's `clienttimeout`. Even in the worst case, the pool
+5 minutes, well inside INN's `clienttimeout` of 1800 s. Long-lived reader connections are normal for
+INN: `GROUP` and `LIST` read current data, so new articles and new groups show up without
+reconnecting (confirmed by ops). Even in the worst case, the pool
 and Newsstand's direct connections together stay far under 50 a minute.
 
 ## Waiting instead of "busy", and keeping a share for signed-in readers
@@ -91,7 +97,7 @@ lease times). With K = 4 that is more than 800 pages a minute. The budget, not t
   connections past inetd.
 - **Upstream connection breaks:** the pool drops it, reconnects through its limiter, and reports an error
   only if the page was mid-reply.
-- **Pool crashes:** `daemon(8) -r` restarts it, and pages fall back to direct connections meanwhile.
+- **Pool crashes:** its rc.d restart wrapper starts it again, and pages fall back to direct connections meanwhile.
 
 ## Security and privacy
 
@@ -110,7 +116,7 @@ lease times). With K = 4 that is more than 800 pages a minute. The budget, not t
 | Newsstand (me) | `bin/nntp-pool.php` and `src/Nntp/Pool*`: event loop with `stream_select`, leases, queue, allowlist, reply parser, limiter | ~400 lines |
 | Newsstand | `PoolTransport` plus fallback in `Client::connect`; config `nntp_pool_socket` (empty = off) | ~60 lines |
 | Newsstand | Tests against a fake nnrpd (no tunnel needed), `check-server` checks of the pool, README | ~1 day |
-| Ops | rc.d script with `daemon -r -u newsweb`, newsyslog entry, **restart the pool on deploy** (PHP-FPM reloads code per request, a running daemon does not), check `clienttimeout` | small |
+| Ops | rc.d script running it as `newsweb` with a pid file and a small restart wrapper (NetBSD has no `daemon(8)`), newsyslog entry, **restart the pool on deploy** (PHP-FPM reloads code per request, a running daemon does not) | small |
 
 ## Rollout
 
@@ -120,19 +126,28 @@ lease times). With K = 4 that is more than 800 pages a minute. The budget, not t
    INN load.
 4. Raise the budget in steps (60, 90, 120 a minute), one day each, while watching `budget-stats` and load.
 
-**To verify first:** does a long-lived `nnrpd` see new articles and new groups without reconnecting?
-INN's `GROUP` should return current numbers. To confirm, ops can compare `GROUP` on an old and a fresh
-connection after new articles arrive. If it does not, the pool will reconnect each connection every few
-minutes, within its limiter.
+## First step: nnrpd as its own daemon
 
-## Cheaper alternatives, for comparison
+Ops' findings (2026-12-18, checked only, nothing changed):
 
-- **Run nnrpd as its own daemon on loopback (`nnrpd -D -b 127.0.0.1 -p 119`) instead of from inetd.** No
-  spawn limit, so no 10-minute shutdown; every page still starts an nnrpd process. This is an ops-only
-  change with no Newsstand code. Newsstand's budget would become the only limit and could be raised as
-  far as INN's load allows. **This may give most of the benefit for a fraction of the work, so it is
-  worth deciding first.** What the pool adds on top: far fewer nnrpd starts, and a short wait instead of
-  an immediate "busy".
+- The inetd line was not chosen as a rate limit. On 2026-11-11 `innd` already held the public address
+  (`bindaddress` in inn.conf), and an inetd line was the quickest way to add a second listener on
+  `127.0.0.1` with its own `readers.conf` block. `nowait:50` was a safety cap just above Newsstand's
+  budget.
+- The 10-minute shutdown has happened once, on 2026-11-11 during launch testing. This week's "busy" pages
+  came from Newsstand's own budget, not from inetd.
+- INN 2.7.3's `nnrpd` runs standalone with `-D -b 127.0.0.1 -p 119`, and `-P 2` keeps two children
+  pre-forked. That removes most of the cost of starting one per connection, which was much of the point
+  of the pool. In this mode nnrpd reads inn.conf once, so it needs a restart after inn.conf changes.
+- Only local processes reach `127.0.0.1`, so losing inetd's spawn cap there is safe. Newsstand's budget
+  becomes the limit, and INN's `nnrpdloadlimit` (16) still applies.
+- Before switching, ops checks on a spare loopback port that nnrpd drops to the news user after binding.
+
+Then: raise Newsstand's budget in steps while ops watches INN's load. No Newsstand code is needed except
+for `check-server`, which still compares the budget with an inetd limit of 50 and would warn above 40.
+It will get a way to say "no inetd limit".
+
+## Other alternatives, for comparison
 - **Raise inetd's limit.** Trivial, but it keeps the shutdown risk at a higher number, and the scrapers
   would use up the extra.
 - **Persistent sockets in PHP-FPM (`pfsockopen`).** No new service, but a worker can't tell whether the
