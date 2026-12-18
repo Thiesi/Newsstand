@@ -7,13 +7,13 @@ namespace Newsstand\Nntp;
 /**
  * A token bucket for new NNTP connections, shared by all PHP processes through a locked file in var/.
  *
- * Why: every web visitor reaches INN from 127.0.0.1, and the loopback listener runs from inetd with a
- * spawn-rate limit (50 per 60 seconds on 2026-11-11). Going over it does not slow things down; inetd
- * closes the listener for ten minutes, for everyone. This budget keeps Newsstand below that ceiling:
- * when it is empty, pages serve a cached copy or a 503 with Retry-After instead of connecting.
+ * Why: every web visitor reaches INN from 127.0.0.1, so crawlers and crowds would otherwise decide INN's
+ * load. When the budget is empty, pages serve a cached copy or a 503 with Retry-After instead of
+ * connecting. Until 2026-12-18 the loopback listener ran from inetd with a spawn-rate limit (50 per 60 s)
+ * that closes it for ten minutes, for everyone, when exceeded; it is now a standalone nnrpd without one.
  *
- * In any 60-second window at most  burst + perMinute  connections can start, so keep that sum well below
- * the server's limit.
+ * In any 60-second window at most  burst + perMinute  connections can start. If the listener has a spawn
+ * limit (nntp_spawn_limit), keep that sum well below it.
  *
  * A caller can ask to leave some tokens in the bucket ($keep): anonymous readers only take a token while
  * more than the reserved share is left, so a crowd of them cannot spend what signed-in readers need.

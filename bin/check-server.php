@@ -6,10 +6,11 @@ declare(strict_types=1);
  * Checks that the host still gives Newsstand what it needs. Run it after changing INN, PHP, cron or the
  * file layout, as the web user, with the same NEWSSTAND_CONFIG as the pool:
  *
- *   php bin/check-server.php [--group=NAME] [--inetd-limit=50] [--offline]
+ *   php bin/check-server.php [--group=NAME] [--inetd-limit=N] [--offline]
  *
  *   --group        a group with articles to test reading (default: the most active group in the cache)
- *   --inetd-limit  the loopback listener's spawn limit per 60 s, to compare the connection budget with
+ *   --inetd-limit  the loopback listener's spawn limit per 60 s, to compare the connection budget with;
+ *                  overrides nntp_spawn_limit from the config (0 = no limit)
  *   --offline      skip the news server; check only PHP, configuration and files
  *
  * Uses at most one NNTP connection, taken from the same budget as web pages. It never posts and never
@@ -36,7 +37,7 @@ try {
     exit(2);
 }
 
-$check = new ServerCheck($config, max(1, (int) ($opts['inetd-limit'] ?? 50)));
+$check = new ServerCheck($config, isset($opts['inetd-limit']) ? max(0, (int) $opts['inetd-limit']) : null);
 $check->local();
 
 if (!isset($opts['offline'])) {

@@ -99,7 +99,7 @@ test('server check: local checks report config, budget, files and cache age', fu
     ok(str_contains(implode("\n", statuses($check, ServerCheck::FAIL)), 'No group cache'));
 
     (new GroupCache($var . '/cache'))->store(['local.test' => [3, 1, 'y', '', 0]], time() - 3600);
-    $check = new ServerCheck(Config::fromArray(['var_dir' => $var, 'nntp_host' => '192.0.2.1', 'nntp_budget_per_minute' => 40]));
+    $check = new ServerCheck(Config::fromArray(['var_dir' => $var, 'nntp_host' => '192.0.2.1', 'nntp_budget_per_minute' => 40, 'nntp_spawn_limit' => 50]));
     $check->local();
     $fails = implode("\n", statuses($check, ServerCheck::FAIL));
     $warns = implode("\n", statuses($check, ServerCheck::WARN));
@@ -107,10 +107,19 @@ test('server check: local checks report config, budget, files and cache age', fu
     ok(str_contains($warns, 'too close to the listener'), $warns);
     ok(str_contains($warns, 'is it running?'), $warns);
 
-    // A raised listener limit makes the same budget fine.
-    $check = new ServerCheck(Config::fromArray(['var_dir' => $var, 'nntp_budget_per_minute' => 40]), 300);
+    // A raised listener limit (--inetd-limit overrides the config) makes the same budget fine.
+    $check = new ServerCheck(Config::fromArray(['var_dir' => $var, 'nntp_budget_per_minute' => 40, 'nntp_spawn_limit' => 50]), 300);
     $check->local();
     ok(!str_contains(implode("\n", statuses($check, ServerCheck::WARN)), 'too close'));
+
+    // No spawn limit (standalone nnrpd, the default since 2026-12-18): any budget is fine, and the line says why.
+    $check = new ServerCheck(Config::fromArray(['var_dir' => $var, 'nntp_budget_per_minute' => 120, 'nntp_budget_burst' => 30]));
+    $check->local();
+    ok(!str_contains(implode("\n", statuses($check, ServerCheck::WARN)), 'too close'));
+    ok(str_contains(implode("\n", statuses($check, ServerCheck::OK)), 'at most 150 new connections in 60 s (the listener has no spawn limit'));
+    $check = new ServerCheck(Config::fromArray(['var_dir' => $var]), 50);
+    $check->local();
+    ok(str_contains(implode("\n", statuses($check, ServerCheck::WARN)), 'spawn limit of 50'));
 });
 
 test('server check: central login settings and the post-token key', function () {

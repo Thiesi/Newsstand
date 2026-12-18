@@ -11,8 +11,8 @@ use Newsstand\Nntp\ResponseCache;
 use Newsstand\Web\App;
 
 /*
- * NNTP rationing: every visitor shares one per-host limit at INN's loopback listener (inetd closes it for
- * ten minutes when exceeded), so Newsstand must spend connections carefully.
+ * NNTP rationing: every visitor shares one connection budget at INN's loopback listener, which keeps
+ * crawlers and crowds from deciding INN's load, so Newsstand must spend connections carefully.
  */
 
 test('budget: burst, then refill at the per-minute rate; never more than burst + rate in 60 s', function () {

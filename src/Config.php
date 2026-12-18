@@ -43,12 +43,15 @@ final class Config
             'main_site_url' => 'https://NetWorkXXIII.de',
             'articles_per_page' => 100,
             'max_article_bytes' => 1048576,
-            // New NNTP connections: at most burst + per_minute can start in any 60 seconds. Keep that sum
-            // well below the loopback listener's inetd spawn limit (50/min on 2026-11-11).
-            'nntp_budget_per_minute' => 25,
-            'nntp_budget_burst' => 10,
+            // New NNTP connections: at most burst + per_minute can start in any 60 seconds. Since 2026-12-18
+            // the loopback listener is a standalone nnrpd with no spawn limit, so the budget protects INN's
+            // load; it is raised in steps while ops watches it. If the listener ever runs from inetd again,
+            // set nntp_spawn_limit to inetd's limit and keep the sum well below it (check-server warns).
+            'nntp_budget_per_minute' => 60,
+            'nntp_budget_burst' => 20,
+            'nntp_spawn_limit' => 0,
             // Tokens of the burst that anonymous readers leave for signed-in ones (reading and posting).
-            'nntp_budget_reserved' => 4,
+            'nntp_budget_reserved' => 6,
             // Seconds a cached thread list / article counts as fresh, and the age after which cron deletes it.
             'cache_fresh_overview' => 60,
             'cache_fresh_article' => 3600,

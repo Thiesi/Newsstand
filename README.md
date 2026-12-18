@@ -45,7 +45,7 @@ The plan and the decisions behind it are in [docs/PLAN.md](docs/PLAN.md).
 Run the self-check as the web user, with the same `NEWSSTAND_CONFIG` as the pool:
 
 ```sh
-php bin/check-server.php [--group=NAME] [--inetd-limit=50] [--offline]
+php bin/check-server.php [--group=NAME] [--inetd-limit=N] [--offline]
 ```
 
 It checks PHP, the configuration, the files and the age of the group cache. Then it uses one NNTP
@@ -60,7 +60,7 @@ What Newsstand depends on:
 | Read-only until login | greeting says "(no posting)"; anonymous `POST` gets 480 | **anonymous visitors could post**: stop the site |
 | Central login | the OpenID Connect provider (`oidc_issuer`), reachable over HTTPS from PHP (`allow_url_fopen`) | logins fail; reading works |
 | Post tokens | INN's loopback authenticator accepts `nxt1.` tokens signed with `post_token_key` (public key on INN's side) and checks the account centrally | posting fails; reading works |
-| Spawn limit | inetd limit on the listener above `nntp_budget_per_minute` + `nntp_budget_burst` (pass `--inetd-limit`) | the listener closes for everyone for 10 minutes |
+| Spawn limit | none since 2026-12-18 (standalone `nnrpd -D` on loopback, `nntp_spawn_limit` 0). If the listener runs from inetd again: inetd's limit in `nntp_spawn_limit`, well above `nntp_budget_per_minute` + `nntp_budget_burst` | the listener closes for everyone for 10 minutes |
 | Commands | `LIST ACTIVE`, `LIST NEWSGROUPS`, `GROUP`, `OVER` (overview data), `ARTICLE`, `POST` | the matching pages fail |
 | Group status | `y` or `m` in the active file for groups that take posts | posting is refused |
 | PHP | 8.3+ with `mbstring`, `iconv`, `openssl` (AES-256-GCM); works within 64 MB and without PCRE JIT | pages fail |

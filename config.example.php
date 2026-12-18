@@ -18,13 +18,15 @@ return [
     'main_site_url' => 'https://NetWorkXXIII.de',
     'articles_per_page' => 100,
     'max_article_bytes' => 1048576,
-    // New NNTP connections: at most burst + per_minute can start in any 60 seconds. inetd closes the
-    // loopback listener for ten minutes when its spawn limit is exceeded, so keep the sum well below it.
-    'nntp_budget_per_minute' => 25,
-    'nntp_budget_burst' => 10,
+    // New NNTP connections: at most burst + per_minute can start in any 60 seconds. This protects INN's
+    // load. If the loopback listener runs from inetd, set nntp_spawn_limit to inetd's limit per 60 s and
+    // keep the sum well below it: inetd closes the listener for ten minutes when it is exceeded.
+    'nntp_budget_per_minute' => 60,
+    'nntp_budget_burst' => 20,
+    'nntp_spawn_limit' => 0,
     // Anonymous readers leave this many tokens of the burst for signed-in readers, and are served cached
     // thread lists and articles for longer (seconds), so a crowd of them cannot crowd out the rest.
-    'nntp_budget_reserved' => 4,
+    'nntp_budget_reserved' => 6,
     'cache_fresh_overview' => 60,
     'cache_fresh_article' => 3600,
     'cache_fresh_overview_anonymous' => 600,

@@ -30,7 +30,11 @@ final class ServerCheck
     /** @var list<array{0: string, 1: string}> */
     private array $results = [];
 
-    public function __construct(private readonly Config $config, private readonly int $inetdLimit = 50)
+    /**
+     * @param ?int $spawnLimit the listener's limit on new connections per 60 s, overriding the config's
+     *                         nntp_spawn_limit; 0 means it has none
+     */
+    public function __construct(private readonly Config $config, private readonly ?int $spawnLimit = null)
     {
     }
 
@@ -86,10 +90,13 @@ final class ServerCheck
         $perMinute = $this->config->int('nntp_budget_per_minute');
         $burst = $this->config->int('nntp_budget_burst');
         $peak = $perMinute + $burst;
-        if ($peak > $this->inetdLimit * 0.8) {
-            $this->add(self::WARN, "Connection budget allows $peak new connections in 60 s ($perMinute/min + burst $burst): too close to the listener's limit of {$this->inetdLimit}. Lower it, or pass --inetd-limit if the limit was raised");
+        $limit = max(0, $this->spawnLimit ?? $this->config->int('nntp_spawn_limit'));
+        if ($limit === 0) {
+            $this->add(self::OK, "Connection budget: at most $peak new connections in 60 s (the listener has no spawn limit; INN's own load limit applies)");
+        } elseif ($peak > $limit * 0.8) {
+            $this->add(self::WARN, "Connection budget allows $peak new connections in 60 s ($perMinute/min + burst $burst): too close to the listener's spawn limit of $limit. Lower it, or set nntp_spawn_limit if the limit changed (0 = none)");
         } else {
-            $this->add(self::OK, "Connection budget: at most $peak new connections in 60 s (listener limit {$this->inetdLimit})");
+            $this->add(self::OK, "Connection budget: at most $peak new connections in 60 s (listener spawn limit $limit)");
         }
 
         // Central login and post tokens.
