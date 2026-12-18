@@ -22,8 +22,13 @@ return [
     // loopback listener for ten minutes when its spawn limit is exceeded, so keep the sum well below it.
     'nntp_budget_per_minute' => 25,
     'nntp_budget_burst' => 10,
+    // Anonymous readers leave this many tokens of the burst for signed-in readers, and are served cached
+    // thread lists and articles for longer (seconds), so a crowd of them cannot crowd out the rest.
+    'nntp_budget_reserved' => 4,
     'cache_fresh_overview' => 60,
     'cache_fresh_article' => 3600,
+    'cache_fresh_overview_anonymous' => 600,
+    'cache_fresh_article_anonymous' => 86400,
     'cache_max_age' => 86400,
     // Logins and posting. Sessions live in session_dir (default <var_dir>/sessions; writable by the web
     // user only). The stored password is encrypted with a key that exists only in the visitor's cookie.

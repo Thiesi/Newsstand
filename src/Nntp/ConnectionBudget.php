@@ -14,6 +14,9 @@ namespace Newsstand\Nntp;
  *
  * In any 60-second window at most  burst + perMinute  connections can start, so keep that sum well below
  * the server's limit.
+ *
+ * A caller can ask to leave some tokens in the bucket ($keep): anonymous readers only take a token while
+ * more than the reserved share is left, so a crowd of them cannot spend what signed-in readers need.
  */
 final class ConnectionBudget
 {
@@ -24,21 +27,29 @@ final class ConnectionBudget
     ) {
     }
 
-    /** Takes one token if available. Never blocks. */
-    public function take(?float $now = null): bool
+    /** Takes one token if one is available beyond the $keep tokens left for others. Never blocks. */
+    public function take(?float $now = null, int $keep = 0): bool
     {
-        return $this->withState(function (float $tokens) {
-            return $tokens >= 1 ? [$tokens - 1, true] : [$tokens, false];
+        $keep = $this->keep($keep);
+        return $this->withState(function (float $tokens) use ($keep) {
+            return $tokens >= 1 + $keep ? [$tokens - 1, true] : [$tokens, false];
         }, $now);
     }
 
-    /** Seconds until the next token is available (for Retry-After). */
-    public function secondsUntilToken(?float $now = null): int
+    /** Seconds until take() with the same $keep can succeed (for Retry-After). */
+    public function secondsUntilToken(?float $now = null, int $keep = 0): int
     {
-        return $this->withState(function (float $tokens) {
-            $missing = max(0.0, 1 - $tokens);
+        $keep = $this->keep($keep);
+        return $this->withState(function (float $tokens) use ($keep) {
+            $missing = max(0.0, 1 + $keep - $tokens);
             return [$tokens, (int) ceil($missing * 60 / max(1, $this->perMinute))];
         }, $now);
+    }
+
+    /** A reserve can never be the whole bucket: everyone may take the last token of a full one. */
+    private function keep(int $keep): int
+    {
+        return max(0, min($keep, $this->burst - 1));
     }
 
     /**

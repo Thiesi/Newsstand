@@ -562,3 +562,24 @@ test('no dead ends: a temporary failure offers Try again; an unexpected error st
     ok(str_contains($r->body, 'Something went wrong') && str_contains($r->body, 'href="/">News front page</a>'), 'error page, not a bare 500');
     eq('no-store', $r->headers['Cache-Control']);
 });
+
+test('anonymous crowds: longer cache for them, and a share of the budget only signed-in readers can use', function () {
+    $w = new PostingWorld(['nntp_budget_burst' => 5, 'nntp_budget_reserved' => 3, 'nntp_budget_per_minute' => 1,
+        'cache_fresh_overview' => -1, 'cache_fresh_overview_anonymous' => 600]);
+    eq(200, $w->get('/g/de.test')->status);
+    eq(200, $w->get('/g/de.test/7')->status);
+    eq(2, count($w->transports), 'two tokens taken, three left: the reserve');
+    $again = $w->get('/g/de.test');
+    eq(200, $again->status);
+    ok(!str_contains($again->body, 'saved copy'), 'within the anonymous freshness: a normal page');
+    eq(2, count($w->transports), 'served from the cache');
+    $busy = $w->get('/g/de.test/6');
+    eq(503, $busy->status);
+    ok(str_contains($busy->body, 'Busy right now') && str_contains($busy->body, 'sign in'), 'anonymous readers are told signing in helps');
+    eq(2, count($w->transports), 'the reserve is not touched');
+    $w->login();
+    $mine = $w->get('/g/de.test');
+    eq(200, $mine->status);
+    eq(3, count($w->transports), 'a signed-in reader gets a fresh list from the reserve');
+    ok(!str_contains($mine->body, 'saved copy'));
+});

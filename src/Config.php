@@ -47,9 +47,15 @@ final class Config
             // well below the loopback listener's inetd spawn limit (50/min on 2026-11-11).
             'nntp_budget_per_minute' => 25,
             'nntp_budget_burst' => 10,
+            // Tokens of the burst that anonymous readers leave for signed-in ones (reading and posting).
+            'nntp_budget_reserved' => 4,
             // Seconds a cached thread list / article counts as fresh, and the age after which cron deletes it.
             'cache_fresh_overview' => 60,
             'cache_fresh_article' => 3600,
+            // The same for readers who are not signed in: they are served from the cache for longer, so a
+            // crowd of them spends few connections.
+            'cache_fresh_overview_anonymous' => 600,
+            'cache_fresh_article_anonymous' => 86400,
             'cache_max_age' => 86400,
             // Sessions. session_dir defaults to <var_dir>/sessions.
             'session_dir' => '',

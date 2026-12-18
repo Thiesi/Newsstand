@@ -48,6 +48,8 @@ use Newsstand\Threads\Threader;
  * NNTP use is rationed (see Nntp\ConnectionBudget): at most one connection per page, thread lists and
  * articles come from Nntp\ResponseCache while fresh, groups missing from the group cache get a 404
  * without connecting, and when the budget is empty a stale copy or a 503 with Retry-After is served.
+ * Readers who are not signed in count cached copies as fresh for longer and leave a reserved share of
+ * the budget untouched, so a crowd of them (or a scraper) cannot lock signed-in readers out.
  */
 final class App
 {
@@ -167,7 +169,9 @@ final class App
                 default => $this->error(404, 'Not found', 'There is nothing on this frequency.'),
             };
         } catch (BudgetExhausted $e) {
-            $response = $this->error(503, 'Busy right now', 'A lot of people are reading at the moment. Please try again in a minute.');
+            $response = $this->error(503, 'Busy right now', $this->session === null
+                ? 'A lot of people are reading at the moment. Please try again in a minute, or sign in: signed-in readers have a share of the news server kept for them.'
+                : 'A lot of people are reading at the moment. Please try again in a minute.');
             $response->headers['Retry-After'] = (string) max(1, $e->retryAfter);
         } catch (NntpException $e) {
             error_log('Newsstand NNTP error: ' . $e->getMessage());
@@ -918,7 +922,7 @@ final class App
         $before = (is_string($before) && ctype_digit($before) && strlen($before) <= 15) ? (int) $before : null;
         $perPage = max(10, $this->config->int('articles_per_page'));
 
-        [$data, $staleAge] = $this->cached("over\0$name\0$before", $this->config->int('cache_fresh_overview'), function () use ($name, $before, $perPage): array {
+        [$data, $staleAge] = $this->cached("over\0$name\0$before", $this->fresh('overview'), function () use ($name, $before, $perPage): array {
             try {
                 $info = $this->client()->group($name);
             } catch (NntpException $e) {
@@ -959,10 +963,11 @@ final class App
         // Anonymous article pages are the same for everyone, and decoding plus hiding addresses in a big
         // article costs real time without PCRE JIT. So the rendered page is cached as long as the article.
         $anonymous = $this->session === null && !$this->obfuscator->reveals();
-        $pageKey = "page\0article\0$group\0$number";
+        // The key carries the code version, so a deploy that changes the layout is not hidden behind old pages.
+        $pageKey = "page\0article\0" . self::renderVersion() . "\0$group\0$number";
         if ($anonymous) {
             $hit = $this->cache->get($pageKey);
-            if ($hit !== null && $hit[1] <= $this->config->int('cache_fresh_article') && is_string($hit[0]['html'] ?? null)) {
+            if ($hit !== null && $hit[1] <= $this->fresh('article') && is_string($hit[0]['html'] ?? null)) {
                 return new Response(200, $hit[0]['html'], ['Content-Type' => 'text/html; charset=utf-8']);
             }
         }
@@ -1004,7 +1009,7 @@ final class App
      */
     private function articleData(string $group, int $number): array
     {
-        return $this->cached("article\0$group\0$number", $this->config->int('cache_fresh_article'), function () use ($group, $number): array {
+        return $this->cached("article\0$group\0$number", $this->fresh('article'), function () use ($group, $number): array {
             $client = $this->client();
             try {
                 $client->group($group);
@@ -1067,12 +1072,41 @@ final class App
         return [$value, null];
     }
 
-    /** One connection per page, and only when the shared budget allows it. */
+    /**
+     * Seconds a cached thread list ('overview') or article counts as fresh for this reader. Readers who
+     * are not signed in get the longer anonymous setting (never shorter than the general one).
+     */
+    private function fresh(string $kind): int
+    {
+        $fresh = $this->config->int("cache_fresh_$kind");
+        return $this->session === null ? max($fresh, $this->config->int("cache_fresh_{$kind}_anonymous")) : $fresh;
+    }
+
+    /** Changes whenever a deploy changes templates or code (file times and sizes). */
+    private static function renderVersion(): string
+    {
+        static $version = null;
+        if ($version === null) {
+            $root = dirname(__DIR__, 2);
+            $stamp = self::assetVersion();
+            foreach (array_merge(glob("$root/templates/*.php") ?: [], glob("$root/src/*/*.php") ?: []) as $file) {
+                $stamp .= ',' . (string) @filemtime($file) . ':' . (string) @filesize($file);
+            }
+            $version = substr(hash('sha256', $stamp), 0, 10);
+        }
+        return $version;
+    }
+
+    /**
+     * One connection per page, and only when the shared budget allows it. Readers who are not signed in
+     * leave the reserved tokens for signed-in readers.
+     */
     private function client(): Client
     {
         if ($this->client === null) {
-            if (!$this->budget->take()) {
-                throw new BudgetExhausted($this->budget->secondsUntilToken());
+            $keep = $this->session === null ? $this->config->int('nntp_budget_reserved') : 0;
+            if (!$this->budget->take(null, $keep)) {
+                throw new BudgetExhausted($this->budget->secondsUntilToken(null, $keep));
             }
             $this->client = ($this->connect)();
         }

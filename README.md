@@ -167,6 +167,12 @@ The Apache `Alias` for `/status/data/` stays in both setups. In development, set
   hierarchy pages two levels deep with at least 5 groups, built from the group cache and kept per cache
   build. Group and article pages are left
   out: each costs a news-server connection when not cached. `public/robots.txt` points at it.
+- **Crawlers and crowds:** `public/robots.txt` shuts AI and LLM crawlers out completely (Thiesi,
+  2026-12-18); ordinary search engines keep the general rules. Readers who are not signed in leave
+  `nntp_budget_reserved` tokens of the connection budget for signed-in readers, and count cached thread
+  lists and articles as fresh for longer (`cache_fresh_*_anonymous`). A swarm of scrapers on many
+  addresses then gets "Busy right now" on uncached pages, but signed-in readers and posting still
+  connect. Rendered anonymous article pages are cached per code version, so a deploy shows at once.
 - **Without JavaScript**, the live blocks stay hidden and the page links the raw files. The contact
   address is not in the HTML: the page shows "news at networkxxiii.de", and `status.js` builds the
   `mailto:` link.

@@ -35,6 +35,22 @@ test('budget: burst, then refill at the per-minute rate; never more than burst +
     ok($ok <= 35 && $ok >= 33, "$ok connections in 60 s");
 });
 
+test('budget: a reserve stays in the bucket for those who may use it', function () {
+    $b = new ConnectionBudget(tempDir() . '/budget', 6, 5);
+    $t = 1000.0;
+    $taken = 0;
+    for ($i = 0; $i < 10; $i++) {
+        $taken += $b->take($t, 3) ? 1 : 0;
+    }
+    eq(2, $taken, 'only what is above the reserve');
+    eq(10, $b->secondsUntilToken($t, 3), 'one token at 6 per minute');
+    ok($b->take($t), 'the reserve is there for others');
+    ok($b->take($t) && $b->take($t) && !$b->take($t), 'and is all used up then');
+    $b = new ConnectionBudget(tempDir() . '/budget', 6, 2);
+    ok($b->take($t, 5), 'a reserve as big as the bucket leaves the last token for everyone');
+    ok(!$b->take($t, 5));
+});
+
 test('response cache: round trip, age, key check, no objects, prune', function () {
     $dir = tempDir();
     $c = new ResponseCache($dir);
@@ -102,7 +118,8 @@ test('groups missing from the group cache get a 404 without connecting', functio
 test('empty budget: stale copy if there is one, otherwise 503 with Retry-After', function () {
     $var = tempDir();
     $n = 0;
-    $app = rationedApp($var, $n, ['nntp_budget_burst' => 1, 'nntp_budget_per_minute' => 1, 'cache_fresh_overview' => -1, 'cache_fresh_article' => -1]);
+    $app = rationedApp($var, $n, ['nntp_budget_burst' => 1, 'nntp_budget_per_minute' => 1, 'cache_fresh_overview' => -1, 'cache_fresh_article' => -1,
+        'cache_fresh_overview_anonymous' => -1, 'cache_fresh_article_anonymous' => -1]);
     eq(200, $app->handle('GET', '/g/de.test')->status);           // spends the only token
     $stale = $app->handle('GET', '/g/de.test');                      // expired cache, no token: stale copy
     eq(200, $stale->status);
