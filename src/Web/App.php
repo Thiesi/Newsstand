@@ -189,7 +189,7 @@ final class App
             try {
                 $response = $this->error(500, 'Something went wrong', 'This page could not be shown because of a problem on our side. Please try again in a minute.');
             } catch (\Throwable) {
-                $response = new Response(500, "Something went wrong on News.NetWorkXXIII.de. Please try again in a minute.\n", ['Content-Type' => 'text/plain; charset=utf-8', 'Cache-Control' => 'no-store']);
+                $response = new Response(500, "Something went wrong on News.NETWORKXXIII.de. Please try again in a minute.\n", ['Content-Type' => 'text/plain; charset=utf-8', 'Cache-Control' => 'no-store']);
             }
         } finally {
             $this->client?->quit();

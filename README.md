@@ -1,7 +1,7 @@
 # Newsstand
 
 A web reader for Usenet, written for NETWORK XXIII's own INN news server at
-[News.NetWorkXXIII.de](https://News.NetWorkXXIII.de/).
+[News.NETWORKXXIII.de](https://News.NETWORKXXIII.de/).
 
 - **Reading (anonymous):** all newsgroups on the server (about 47,000). A browsable hierarchy and a
   search over group names and descriptions. Thread lists built from `References`. Articles with MIME,
@@ -186,7 +186,7 @@ The Apache `Alias` for `/status/data/` stays in both setups. In development, set
   how reading pages were served: cache hit, new connection, old copy, busy or server down. The
   counts live in `var/budget-stats/` (numbers only, one file per UTC day, kept 14 days).
 - **Without JavaScript**, the live blocks stay hidden and the page links the raw files. The contact
-  address is not in the HTML: the page shows "news at networkxxiii.de", and `status.js` builds the
+  address is not in the HTML: the page shows "news at NETWORKXXIII.de", and `status.js` builds the
   `mailto:` link.
 - **Peer colours** come from a fixed order (by `since`, then name), so a peer keeps its colour in every
   table and chart. The eight series colours in `status.css` were checked for colour-vision deficiencies
