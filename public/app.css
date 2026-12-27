@@ -151,3 +151,17 @@ nav.main.news-nav a { display: inline-flex; align-items: center; min-height: 44p
   header.top nav.main.news-nav a { padding-inline: 7px; font-size: 12px; letter-spacing: .05em; white-space: nowrap; }
   .actions .btn { flex: 1 1 auto; text-align: center; }
 }
+/* Between phone and desktop width the header stays one row, so the logo keeps its place (16/10 px, as on
+   every station service): a shorter name in the chip first, then the figure only. */
+@media (min-width: 621px) and (max-width: 860px) {
+  header.top nav.main.news-nav { flex-wrap: nowrap; margin-right: auto; }
+  header.top .account { flex-wrap: nowrap; }
+  header.top .account .portal { display: none; } /* the chip links to the station account */
+  .who .who-name { max-width: 8ch; }
+}
+@media (min-width: 621px) and (max-width: 760px) {
+  header.top nav.main.news-nav { gap: 0; }
+  header.top nav.main.news-nav a { padding-inline: 7px; white-space: nowrap; }
+  .who .who-name { display: none; }
+  .who .who-icon { margin-right: 0; }
+}
