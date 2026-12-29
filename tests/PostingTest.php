@@ -189,6 +189,7 @@ final class PostingWorld
                 'OVER 7' => block('224 ok', $over),
                 'OVER 1-7' => block('224 ok', $over),
                 'ARTICLE 7' => block('220 7 <orig.1@example.com>', $raw),
+                'OVER 999999' => '423 No such article',
                 'AUTHINFO USER *' => function (string $l): string {
                     $this->authUser = substr($l, strlen('AUTHINFO USER '));
                     return '381 PASS required';
@@ -541,7 +542,7 @@ test('no dead ends: Cancel, the posted page and error pages always offer a way o
     ok(str_contains($body, 'href="/g/de.test">Back to de.test</a>'), 'article error: back to its group');
     ok(str_contains($body, 'href="/">News front page</a>') && str_contains($body, 'href="/browse">Newsgroup list</a>'));
     $body = $w->get('/nowhere')->body;
-    ok(!str_contains($body, 'Try again') && str_contains($body, 'href="/">News front page</a>'), 'a 404 offers no retry, but the way home');
+    ok(!str_contains($body, 'Try again') && str_contains($body, 'href="/">Back to News</a>'), 'a 404 offers no retry, but the way home');
     ok(!str_contains($w->get('/g/no.such.group/1')->body, 'Back to no.such.group'), 'no way back to a group that does not exist');
 });
 

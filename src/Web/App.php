@@ -170,7 +170,7 @@ final class App
                 $path === '/search' => $this->search(is_string($query['q'] ?? null) ? $query['q'] : ''),
                 (bool) preg_match('#^/g/([^/]+)$#D', $path, $m) => $this->group($m[1], $query['before'] ?? null),
                 (bool) preg_match('#^/g/([^/]+)/(\d{1,15})$#D', $path, $m) => $this->article($m[1], (int) $m[2]),
-                default => $this->error(404, 'Not found', 'There is nothing on this frequency.'),
+                default => $this->error(404, 'Not found', ''),
             };
         } catch (BudgetExhausted $e) {
             $this->count('busy');
@@ -862,7 +862,7 @@ final class App
     {
         $body = @file_get_contents(dirname(__DIR__, 2) . '/status/' . $name);
         if ($body === false) {
-            return $this->error(404, 'Not found', 'There is nothing on this frequency.');
+            return $this->error(404, 'Not found', '');
         }
         $type = str_ends_with($name, '.css') ? 'text/css' : 'text/javascript';
         return new Response(200, $body, ['Content-Type' => "$type; charset=utf-8", 'Cache-Control' => 'public, max-age=3600']);
@@ -877,7 +877,7 @@ final class App
         $dir = $this->config->string('status_data_dir');
         $file = $dir . '/' . $name;
         if ($dir === '' || !preg_match('/^[a-z0-9_-]+(\.[a-z0-9_-]+)*\.(json|txt)$/D', $name) || !is_file($file)) {
-            return $this->error(404, 'Not found', 'There is nothing on this frequency.');
+            return $this->error(404, 'Not found', '');
         }
         $type = str_ends_with($name, '.json') ? 'application/json' : 'text/plain';
         return new Response(200, (string) file_get_contents($file), ['Content-Type' => "$type; charset=utf-8", 'Cache-Control' => 'no-store']);
@@ -1227,6 +1227,17 @@ final class App
         return new Response($status, $this->view->page($template, $vars), $headers);
     }
 
+    /** The station's 404 (NetWorkXXIII DESIGN.md, section 11): one curse and one quote per visit. */
+    private const CURSES = ['Frell.', 'Dren.', 'Yotz.', 'Hezmana.'];
+    private const KOSH = [
+        'The avalanche has already started. It is too late for the pebbles to vote.',
+        'Understanding is a three-edged sword.',
+        'And so it begins.',
+        'You have always been here.',
+        "If you go to Z'ha'dum, you will die.",
+    ];
+
+    /** An error page. A 404 gets the station's own look, with $message (if any) as the plain reason. */
     private function error(int $status, string $title, string $message): Response
     {
         // A way on from every error: try again (when the problem is temporary), back to the group the page
@@ -1243,6 +1254,12 @@ final class App
         }
         if ($group !== null && (!GroupName::isValid($group) || $this->groupStatus($group) === null)) {
             $group = null;
+        }
+        if ($status === 404) {
+            $r = $this->page('notfound', ['title' => 'Not found', 'description' => 'Not found', 'reason' => $message !== '' ? $message : null,
+                'group' => $group, 'curse' => self::CURSES[array_rand(self::CURSES)], 'kosh' => self::KOSH[array_rand(self::KOSH)]], 404);
+            $r->headers['Cache-Control'] = 'no-store';
+            return $r;
         }
         $r = $this->page('error', ['title' => $title, 'description' => $title, 'message' => $message, 'status' => $status,
             'retry' => $retry, 'group' => $group], $status);

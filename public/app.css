@@ -106,6 +106,13 @@ nav.main.news-nav a { display: inline-flex; align-items: center; min-height: 44p
   .group-search .row { flex-direction: column; }
 }
 
+/* the station's 404 (NetWorkXXIII DESIGN.md, section 11); the quote's box comes from site.css */
+.console.notfound { max-width: 860px; margin-top: clamp(28px, 7vh, 72px); }
+.page-head.notfound h1.curse { font-size: clamp(56px, 12vw, 128px); line-height: 1; letter-spacing: -.02em; text-transform: uppercase; color: var(--fg); margin: 8px 0 4px; }
+.notfound .reason, .notfound .kosh p { margin: 0; }
+.notfound .kosh { margin: 10px 0 12px; }
+@media (max-width: 350px) { .page-head.notfound h1.curse { font-size: 50px; } } /* "Hezmana." has to fit */
+
 /* account bar */
 .account { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
 /* signed-in chip: a person figure and the short name, as in the station header (station.css, which News

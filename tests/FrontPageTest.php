@@ -60,7 +60,7 @@ test('front page: the reader links point at /browse, not at the status page', fu
         preg_match('#<nav class="crumbs".*?</nav>#s', $w->get($uri)->body, $m);
         ok(preg_match('#^<nav[^>]*>\s*<a href="/">News</a>\s*<span aria-hidden="true">›</span>\s*<a href="/browse">Groups</a>#', $m[0] ?? '') === 1, "$what breadcrumb: News › Groups");
     }
-    ok(str_contains($w->get('/nowhere')->body, 'href="/browse">Newsgroup list'), 'error page');
+    ok(str_contains($w->get('/g/no.such.group')->body, 'href="/browse">Newsgroup list'), 'error page');
     $nav = $w->get('/browse')->body;
     ok(str_contains($nav, '<a href="/browse">Groups</a>') && str_contains($nav, '<a href="/#status">Status</a>'), 'navigation');
 });
@@ -144,4 +144,27 @@ test('sitemap: a cached copy from an older selection is not served', function ()
     $r = $w->get('/sitemap.xml');
     ok(str_starts_with($r->body, '<?xml'), 'rebuilt');
     eq([], glob($w->var . '/cache/sitemap-' . $meta['build'] . '.xml'), 'old copy removed');
+});
+
+test('404: the station\'s curse and Kosh quote, a plain reason when known, no other error gets it', function () {
+    $w = new PostingWorld();
+    $r = $w->get('/nothing/here');
+    $body = $r->body;
+    eq(404, $r->status);
+    eq('no-store', $r->headers['Cache-Control']);
+    ok(str_contains($body, '<title>Not found · News · NETWORK XXIII</title>'), 'title');
+    ok(str_contains($body, 'Error 404 · News</div>'), 'eyebrow');
+    ok(preg_match('#<h1 class="curse">(Frell|Dren|Yotz|Hezmana)\.</h1>#', $body) === 1, 'curse');
+    ok(str_contains($body, 'That page starbursted without us. Nothing on News answers at this address.'), 'lead');
+    ok(preg_match('#<blockquote class="kosh"><p>“[^”]+”</p><cite>— Kosh</cite>#', $body) === 1, 'quote');
+    ok(str_contains($body, 'href="/">Back to News</a>') && str_contains($body, 'href="https://NetWorkXXIII.de/">The programme guide</a>'), 'buttons');
+    ok(!str_contains($body, 'class="reason"'), 'nothing more is known');
+
+    // A known reason stays, with the next step.
+    $body = $w->get('/g/no.such.group')->body;
+    ok(str_contains($body, 'class="curse"') && str_contains($body, 'There is no newsgroup by that name on this server.'), 'reason');
+    ok(str_contains($body, '<a href="/browse">Newsgroup list</a>'), 'group list');
+    $r = $w->get('/g/de.test/999999');
+    eq(404, $r->status);
+    ok(str_contains($r->body, 'That article is not (or no longer) on this server.') && str_contains($r->body, 'href="/g/de.test">Back to de.test</a>'), 'back to the group');
 });
